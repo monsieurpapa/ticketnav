@@ -303,6 +303,7 @@ const translations = {
         verificationEmailFailed: "Échec de l'envoi de l'e-mail de vérification",
         pleaseVerifyEmail: "Veuillez vérifier votre adresse e-mail pour continuer",
         checkYourEmail: "Vérifiez votre e-mail pour le lien de vérification",
+        pleaseEnterEmail: "Veuillez saisir votre adresse e-mail",
         
         // Navigation & General
         home: "Accueil",

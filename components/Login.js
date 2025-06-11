@@ -154,6 +154,51 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
                                     </button>
                                 </form>
 
+                                {/* Email Verification Section */}
+                                {showResendVerification && (
+                                    <div className="mb-3">
+                                        <div className="alert alert-info" role="alert">
+                                            <i className="fas fa-envelope me-2"></i>
+                                            {t.pleaseVerifyEmail}
+                                        </div>
+                                        <div className="form-floating mb-3">
+                                            <input
+                                                type="email"
+                                                className="form-control"
+                                                id="verificationEmail"
+                                                placeholder={t.email}
+                                                value={unverifiedEmail}
+                                                onChange={(e) => setUnverifiedEmail(e.target.value)}
+                                                required
+                                            />
+                                            <label htmlFor="verificationEmail">
+                                                <i className="fas fa-envelope me-2"></i>
+                                                {t.email}
+                                            </label>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline-primary w-100 mb-3"
+                                            onClick={handleResendVerification}
+                                            disabled={loading}
+                                        >
+                                            {loading ? (
+                                                <>
+                                                    <div className="spinner-border spinner-border-sm me-2" role="status">
+                                                        <span className="visually-hidden">Loading...</span>
+                                                    </div>
+                                                    Sending...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <i className="fas fa-paper-plane me-2"></i>
+                                                    {t.resendVerification}
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                )}
+
                                 {/* Register Link */}
                                 <div className="text-center">
                                     <p className="text-muted mb-2">{t.noAccount}</p>
