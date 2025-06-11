@@ -6,6 +6,8 @@ const fs = require('fs');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
+const nodemailer = require('nodemailer');
+const crypto = require('crypto');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -57,6 +59,61 @@ const upload = multer({
 // JWT secret
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
 
+// Email configuration
+const createEmailTransporter = () => {
+    // Using Gmail SMTP for demonstration - in production use a proper email service
+    return nodemailer.createTransporter({
+        service: 'gmail',
+        auth: {
+            user: process.env.EMAIL_USER || 'noreply.bateaumobile@gmail.com',
+            pass: process.env.EMAIL_PASS || 'your-app-password'
+        }
+    });
+};
+
+// Generate verification token
+const generateVerificationToken = () => {
+    return crypto.randomBytes(32).toString('hex');
+};
+
+// Send verification email
+const sendVerificationEmail = async (email, token, fullName) => {
+    const transporter = createEmailTransporter();
+    const verificationUrl = `${process.env.BASE_URL || 'http://localhost:5000'}/api/auth/verify-email?token=${token}`;
+    
+    const mailOptions = {
+        from: process.env.EMAIL_USER || 'noreply.bateaumobile@gmail.com',
+        to: email,
+        subject: 'Verify your Bateau Mobile account',
+        html: `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                <h2 style="color: #2c5aa0;">Welcome to Bateau Mobile!</h2>
+                <p>Dear ${fullName},</p>
+                <p>Thank you for registering with Bateau Mobile. To complete your registration, please verify your email address by clicking the button below:</p>
+                <div style="text-align: center; margin: 30px 0;">
+                    <a href="${verificationUrl}" style="background-color: #2c5aa0; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; display: inline-block;">Verify Email Address</a>
+                </div>
+                <p>If the button doesn't work, you can copy and paste this link into your browser:</p>
+                <p style="word-break: break-all; color: #666;">${verificationUrl}</p>
+                <p>This verification link will expire in 24 hours.</p>
+                <p>If you didn't create an account with Bateau Mobile, please ignore this email.</p>
+                <br>
+                <p>Best regards,<br>The Bateau Mobile Team</p>
+                <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
+                <p style="font-size: 12px; color: #999;">Lake Kivu Ferry Services</p>
+            </div>
+        `
+    };
+
+    try {
+        await transporter.sendMail(mailOptions);
+        return true;
+    } catch (error) {
+        console.error('Email sending error:', error);
+        return false;
+    }
+};
+
 // Auth middleware
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
@@ -83,11 +140,15 @@ const initializeDatabase = async () => {
             CREATE TABLE IF NOT EXISTS users (
                 id SERIAL PRIMARY KEY,
                 phone VARCHAR(20) UNIQUE NOT NULL,
+                email VARCHAR(255) UNIQUE NOT NULL,
                 full_name VARCHAR(255) NOT NULL,
                 id_photo VARCHAR(255),
                 password VARCHAR(255) NOT NULL,
                 role VARCHAR(20) DEFAULT 'user',
                 status VARCHAR(20) DEFAULT 'pending',
+                email_verified BOOLEAN DEFAULT false,
+                verification_token VARCHAR(255),
+                verification_token_expires TIMESTAMP,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         `);
@@ -225,8 +286,8 @@ const initializeDatabase = async () => {
         if (parseInt(adminCheck.rows[0].count) === 0) {
             const hashedPassword = await bcrypt.hash('admin123', 10);
             await pool.query(`
-                INSERT INTO users (phone, full_name, password, role, status) 
-                VALUES ('0000000000', 'Super Admin', $1, 'super_admin', 'approved')
+                INSERT INTO users (phone, email, full_name, password, role, status, email_verified) 
+                VALUES ('0000000000', 'admin@bateaumobile.com', 'Super Admin', $1, 'super_admin', 'approved', true)
             `, [hashedPassword]);
         }
 
@@ -239,25 +300,60 @@ const initializeDatabase = async () => {
 // Auth routes
 app.post('/api/auth/register', upload.single('idPhoto'), async (req, res) => {
     try {
-        const { phone, fullName, password } = req.body;
+        const { phone, email, fullName, password } = req.body;
         const idPhoto = req.file ? req.file.filename : null;
 
+        // Validate required fields
+        if (!phone || !email || !fullName || !password) {
+            return res.status(400).json({ success: false, message: 'All fields are required' });
+        }
+
+        // Validate email format
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(email)) {
+            return res.status(400).json({ success: false, message: 'Invalid email format' });
+        }
+
         // Check if user already exists
-        const existingUser = await pool.query('SELECT * FROM users WHERE phone = $1', [phone]);
+        const existingUser = await pool.query(
+            'SELECT * FROM users WHERE phone = $1 OR email = $2', 
+            [phone, email]
+        );
         if (existingUser.rows.length > 0) {
-            return res.status(400).json({ success: false, message: 'Phone number already registered' });
+            const existingField = existingUser.rows[0].phone === phone ? 'phone number' : 'email address';
+            return res.status(400).json({ success: false, message: `This ${existingField} is already registered` });
         }
 
         // Hash password
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        // Insert user
-        const result = await pool.query(
-            'INSERT INTO users (phone, full_name, password, id_photo) VALUES ($1, $2, $3, $4) RETURNING id, phone, full_name, role, status',
-            [phone, fullName, hashedPassword, idPhoto]
-        );
+        // Generate verification token
+        const verificationToken = generateVerificationToken();
+        const tokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
-        res.json({ success: true, message: 'Registration successful. Waiting for admin approval.', user: result.rows[0] });
+        // Insert user
+        const result = await pool.query(`
+            INSERT INTO users (phone, email, full_name, password, id_photo, verification_token, verification_token_expires) 
+            VALUES ($1, $2, $3, $4, $5, $6, $7) 
+            RETURNING id, phone, email, full_name, role, status, email_verified
+        `, [phone, email, fullName, hashedPassword, idPhoto, verificationToken, tokenExpires]);
+
+        // Send verification email
+        const emailSent = await sendVerificationEmail(email, verificationToken, fullName);
+        
+        if (!emailSent) {
+            // If email fails, we still create the user but notify about email issue
+            console.warn(`Failed to send verification email to ${email}`);
+        }
+
+        res.json({ 
+            success: true, 
+            message: emailSent 
+                ? 'Registration successful! Please check your email to verify your account.' 
+                : 'Registration successful! Email verification is pending.',
+            user: result.rows[0],
+            emailSent
+        });
     } catch (error) {
         console.error('Registration error:', error);
         res.status(500).json({ success: false, message: 'Registration failed' });
@@ -282,9 +378,14 @@ app.post('/api/auth/login', async (req, res) => {
             return res.status(401).json({ success: false, message: 'Invalid credentials' });
         }
 
+        // Check if email is verified
+        if (!user.email_verified && user.role === 'user') {
+            return res.status(403).json({ success: false, message: 'Please verify your email address before logging in' });
+        }
+
         // Check if user is approved
         if (user.status !== 'approved' && user.role === 'user') {
-            return res.status(403).json({ success: false, message: 'Account pending approval' });
+            return res.status(403).json({ success: false, message: 'Account pending admin approval' });
         }
 
         // Generate token
@@ -326,6 +427,129 @@ app.get('/api/auth/verify', authenticateToken, async (req, res) => {
     } catch (error) {
         console.error('Verification error:', error);
         res.status(500).json({ success: false, message: 'Verification failed' });
+    }
+});
+
+// Email verification endpoint
+app.get('/api/auth/verify-email', async (req, res) => {
+    try {
+        const { token } = req.query;
+
+        if (!token) {
+            return res.status(400).json({ success: false, message: 'Verification token is required' });
+        }
+
+        // Find user with this verification token
+        const result = await pool.query(`
+            SELECT id, email, full_name, verification_token_expires, email_verified 
+            FROM users 
+            WHERE verification_token = $1
+        `, [token]);
+
+        if (result.rows.length === 0) {
+            return res.status(400).json({ success: false, message: 'Invalid verification token' });
+        }
+
+        const user = result.rows[0];
+
+        // Check if already verified
+        if (user.email_verified) {
+            return res.status(200).json({ success: true, message: 'Email already verified' });
+        }
+
+        // Check if token has expired
+        if (new Date() > new Date(user.verification_token_expires)) {
+            return res.status(400).json({ success: false, message: 'Verification token has expired' });
+        }
+
+        // Update user as verified
+        await pool.query(`
+            UPDATE users 
+            SET email_verified = true, verification_token = NULL, verification_token_expires = NULL 
+            WHERE id = $1
+        `, [user.id]);
+
+        // Return success page
+        res.send(`
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <title>Email Verified - Bateau Mobile</title>
+                <style>
+                    body { font-family: Arial, sans-serif; text-align: center; padding: 50px; background: #f5f5f5; }
+                    .container { max-width: 500px; margin: 0 auto; background: white; padding: 40px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+                    .success { color: #2c5aa0; font-size: 48px; margin-bottom: 20px; }
+                    h1 { color: #2c5aa0; margin-bottom: 20px; }
+                    p { color: #666; line-height: 1.6; }
+                    .btn { background: #2c5aa0; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; display: inline-block; margin-top: 20px; }
+                </style>
+            </head>
+            <body>
+                <div class="container">
+                    <div class="success">✓</div>
+                    <h1>Email Verified Successfully!</h1>
+                    <p>Welcome to Bateau Mobile, ${user.full_name}!</p>
+                    <p>Your email address has been verified. You can now log in to your account and start booking ferry tickets.</p>
+                    <a href="/" class="btn">Go to Bateau Mobile</a>
+                </div>
+            </body>
+            </html>
+        `);
+
+    } catch (error) {
+        console.error('Email verification error:', error);
+        res.status(500).json({ success: false, message: 'Email verification failed' });
+    }
+});
+
+// Resend verification email endpoint
+app.post('/api/auth/resend-verification', async (req, res) => {
+    try {
+        const { email } = req.body;
+
+        if (!email) {
+            return res.status(400).json({ success: false, message: 'Email is required' });
+        }
+
+        // Find user by email
+        const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+
+        const user = result.rows[0];
+
+        // Check if already verified
+        if (user.email_verified) {
+            return res.status(400).json({ success: false, message: 'Email is already verified' });
+        }
+
+        // Generate new verification token
+        const verificationToken = generateVerificationToken();
+        const tokenExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+
+        // Update user with new token
+        await pool.query(`
+            UPDATE users 
+            SET verification_token = $1, verification_token_expires = $2 
+            WHERE id = $3
+        `, [verificationToken, tokenExpires, user.id]);
+
+        // Send verification email
+        const emailSent = await sendVerificationEmail(email, verificationToken, user.full_name);
+
+        if (emailSent) {
+            res.json({ success: true, message: 'Verification email sent successfully' });
+        } else {
+            res.status(500).json({ success: false, message: 'Failed to send verification email' });
+        }
+
+    } catch (error) {
+        console.error('Resend verification error:', error);
+        res.status(500).json({ success: false, message: 'Failed to resend verification email' });
     }
 });
 

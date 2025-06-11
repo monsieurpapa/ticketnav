@@ -1,6 +1,7 @@
 const Register = ({ onSwitchToLogin, language }) => {
     const [formData, setFormData] = React.useState({
         phone: '',
+        email: '',
         fullName: '',
         password: '',
         confirmPassword: ''
@@ -41,6 +42,7 @@ const Register = ({ onSwitchToLogin, language }) => {
         try {
             const formDataToSend = new FormData();
             formDataToSend.append('phone', formData.phone);
+            formDataToSend.append('email', formData.email);
             formDataToSend.append('fullName', formData.fullName);
             formDataToSend.append('password', formData.password);
             formDataToSend.append('idPhoto', idPhoto);
@@ -172,6 +174,24 @@ const Register = ({ onSwitchToLogin, language }) => {
                                                 </label>
                                             </div>
                                         </div>
+                                    </div>
+
+                                    {/* Email Field */}
+                                    <div className="form-floating mb-3">
+                                        <input
+                                            type="email"
+                                            className="form-control"
+                                            id="email"
+                                            name="email"
+                                            placeholder={t.email}
+                                            value={formData.email}
+                                            onChange={handleChange}
+                                            required
+                                        />
+                                        <label htmlFor="email">
+                                            <i className="fas fa-envelope me-2"></i>
+                                            {t.email}
+                                        </label>
                                     </div>
 
                                     <div className="row">

@@ -14,10 +14,12 @@
     "@types/memoizee": "^0.4.12",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
+    "crypto": "^1.0.1",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
     "memoizee": "^0.4.17",
     "multer": "^2.0.1",
+    "nodemailer": "^7.0.3",
     "openid-client": "^6.5.1",
     "pg": "^8.16.0"
   }
