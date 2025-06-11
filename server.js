@@ -8,6 +8,9 @@ const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
 const nodemailer = require('nodemailer');
 const crypto = require('crypto');
+const passport = require('passport');
+const GoogleStrategy = require('passport-google-oauth20').Strategy;
+const session = require('express-session');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -22,6 +25,21 @@ const pool = new Pool({
 app.use(cors());
 app.use(express.json());
 app.use(express.static('.'));
+
+// Session configuration for Google OAuth
+app.use(session({
+    secret: process.env.SESSION_SECRET || 'your-secret-key-change-in-production',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        secure: false, // Set to true in production with HTTPS
+        maxAge: 24 * 60 * 60 * 1000 // 24 hours
+    }
+}));
+
+// Initialize Passport
+app.use(passport.initialize());
+app.use(passport.session());
 
 // Create uploads directory if it doesn't exist
 const uploadsDir = path.join(__dirname, 'uploads');
@@ -58,6 +76,64 @@ const upload = multer({
 
 // JWT secret
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
+
+// Google OAuth configuration
+passport.use(new GoogleStrategy({
+    clientID: process.env.GOOGLE_CLIENT_ID || 'your-google-client-id',
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET || 'your-google-client-secret',
+    callbackURL: "/api/auth/google/callback"
+}, async (accessToken, refreshToken, profile, done) => {
+    try {
+        const email = profile.emails[0].value;
+        const fullName = profile.displayName;
+        const googleId = profile.id;
+        
+        // Check if user exists by email
+        const existingUser = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+        
+        if (existingUser.rows.length > 0) {
+            // User exists, update Google ID if not set
+            const user = existingUser.rows[0];
+            if (!user.google_id) {
+                await pool.query('UPDATE users SET google_id = $1 WHERE id = $2', [googleId, user.id]);
+                user.google_id = googleId;
+            }
+            return done(null, user);
+        } else {
+            // Create new user with Google authentication
+            const hashedPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+            const result = await pool.query(`
+                INSERT INTO users (phone, email, full_name, password, google_id, email_verified, status) 
+                VALUES ($1, $2, $3, $4, $5, true, 'pending') 
+                RETURNING *
+            `, [`google_${googleId}`, email, fullName, hashedPassword, googleId]);
+            
+            const newUser = result.rows[0];
+            
+            // Notify admins of new Google registration
+            await notifyAdminsOfRegistration(newUser, 'Google OAuth');
+            
+            return done(null, newUser);
+        }
+    } catch (error) {
+        console.error('Google OAuth error:', error);
+        return done(error, null);
+    }
+}));
+
+// Passport serialization
+passport.serializeUser((user, done) => {
+    done(null, user.id);
+});
+
+passport.deserializeUser(async (id, done) => {
+    try {
+        const result = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+        done(null, result.rows[0]);
+    } catch (error) {
+        done(error, null);
+    }
+});
 
 // Email configuration (for production use)
 const createEmailTransporter = () => {
