@@ -162,8 +162,10 @@ const initializeDatabase = async () => {
                 INSERT INTO companies (name) VALUES 
                 ('Emmanuel'), 
                 ('Akonkwa'), 
-                ('Lake Express'), 
-                ('Blue Waters')
+                ('Etoile du Kivu'), 
+                ('Salama'), 
+                ('Ihusi'), 
+                ('Englebert')
             `);
         }
 
@@ -175,6 +177,47 @@ const initializeDatabase = async () => {
                 ('Goma', 'Bukavu'), 
                 ('Bukavu', 'Goma')
             `);
+        }
+
+        // Insert default ships for each company
+        const shipsCheck = await pool.query('SELECT COUNT(*) FROM ships');
+        if (parseInt(shipsCheck.rows[0].count) === 0) {
+            const companies = await pool.query('SELECT id, name FROM companies ORDER BY id');
+            for (const company of companies.rows) {
+                await pool.query(`
+                    INSERT INTO ships (company_id, name, capacity) VALUES 
+                    ($1, $2, 150)
+                `, [company.id, `${company.name} Express`]);
+            }
+        }
+
+        // Insert default schedules
+        const schedulesCheck = await pool.query('SELECT COUNT(*) FROM schedules');
+        if (parseInt(schedulesCheck.rows[0].count) === 0) {
+            const ships = await pool.query('SELECT id FROM ships LIMIT 3');
+            const routes = await pool.query('SELECT id FROM routes');
+            
+            if (ships.rows.length > 0 && routes.rows.length > 0) {
+                const tomorrow = new Date();
+                tomorrow.setDate(tomorrow.getDate() + 1);
+                const tomorrowStr = tomorrow.toISOString().split('T')[0];
+                
+                const dayAfter = new Date();
+                dayAfter.setDate(dayAfter.getDate() + 2);
+                const dayAfterStr = dayAfter.toISOString().split('T')[0];
+
+                // Morning schedules
+                await pool.query(`
+                    INSERT INTO schedules (ship_id, route_id, departure_time, departure_date, arrival_time, price_normal, price_middle, price_vip) VALUES 
+                    ($1, $2, '06:00', $3, '10:00', 25, 40, 60),
+                    ($4, $5, '08:00', $6, '12:00', 25, 40, 60),
+                    ($7, $8, '10:00', $9, '14:00', 25, 40, 60)
+                `, [
+                    ships.rows[0].id, routes.rows[0].id, tomorrowStr,
+                    ships.rows[1] ? ships.rows[1].id : ships.rows[0].id, routes.rows[1] ? routes.rows[1].id : routes.rows[0].id, tomorrowStr,
+                    ships.rows[2] ? ships.rows[2].id : ships.rows[0].id, routes.rows[0].id, dayAfterStr
+                ]);
+            }
         }
 
         // Create default super admin
@@ -538,6 +581,109 @@ app.post('/api/super-admin/ships', authenticateToken, async (req, res) => {
     }
 });
 
+// Admin schedule management endpoints (both admin and super_admin can manage schedules)
+app.get('/api/admin/schedules', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Admin access required' });
+        }
+
+        const result = await pool.query(`
+            SELECT s.*, sh.name as ship_name, r.from_location, r.to_location, c.name as company_name
+            FROM schedules s
+            JOIN ships sh ON s.ship_id = sh.id
+            JOIN routes r ON s.route_id = r.id
+            JOIN companies c ON sh.company_id = c.id
+            ORDER BY s.departure_date DESC, s.departure_time DESC
+        `);
+
+        res.json({ success: true, schedules: result.rows });
+    } catch (error) {
+        console.error('Schedules fetch error:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch schedules' });
+    }
+});
+
+app.post('/api/admin/schedules', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Admin access required' });
+        }
+
+        const { shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip } = req.body;
+        
+        const result = await pool.query(`
+            INSERT INTO schedules (ship_id, route_id, departure_time, departure_date, arrival_time, price_normal, price_middle, price_vip)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING *
+        `, [shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip]);
+
+        res.json({ success: true, schedule: result.rows[0], message: 'Schedule created successfully' });
+    } catch (error) {
+        console.error('Schedule creation error:', error);
+        res.status(500).json({ success: false, message: 'Failed to create schedule' });
+    }
+});
+
+app.put('/api/admin/schedules/:id', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Admin access required' });
+        }
+
+        const { id } = req.params;
+        const { shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip } = req.body;
+        
+        const result = await pool.query(`
+            UPDATE schedules 
+            SET ship_id = $1, route_id = $2, departure_time = $3, departure_date = $4, 
+                arrival_time = $5, price_normal = $6, price_middle = $7, price_vip = $8
+            WHERE id = $9
+            RETURNING *
+        `, [shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip, id]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Schedule not found' });
+        }
+
+        res.json({ success: true, schedule: result.rows[0], message: 'Schedule updated successfully' });
+    } catch (error) {
+        console.error('Schedule update error:', error);
+        res.status(500).json({ success: false, message: 'Failed to update schedule' });
+    }
+});
+
+app.delete('/api/admin/schedules/:id', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Admin access required' });
+        }
+
+        const { id } = req.params;
+        
+        // Check if schedule has any bookings
+        const bookingsCheck = await pool.query('SELECT COUNT(*) FROM bookings WHERE schedule_id = $1', [id]);
+        if (parseInt(bookingsCheck.rows[0].count) > 0) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'Cannot delete schedule with existing bookings' 
+            });
+        }
+
+        const result = await pool.query('DELETE FROM schedules WHERE id = $1 RETURNING *', [id]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Schedule not found' });
+        }
+
+        res.json({ success: true, message: 'Schedule deleted successfully' });
+    } catch (error) {
+        console.error('Schedule deletion error:', error);
+        res.status(500).json({ success: false, message: 'Failed to delete schedule' });
+    }
+});
+
+// Super admin schedule endpoints (kept for backward compatibility)
 app.post('/api/super-admin/schedules', authenticateToken, async (req, res) => {
     try {
         if (req.user.role !== 'super_admin') {

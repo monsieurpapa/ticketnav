@@ -1,38 +1,100 @@
 const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
     const [activeTab, setActiveTab] = React.useState('pending');
     const [users, setUsers] = React.useState([]);
+    const [schedules, setSchedules] = React.useState([]);
+    const [companies, setCompanies] = React.useState([]);
+    const [ships, setShips] = React.useState([]);
+    const [routes, setRoutes] = React.useState([]);
     const [loading, setLoading] = React.useState(true);
     const [error, setError] = React.useState('');
     const [success, setSuccess] = React.useState('');
     const [searchTerm, setSearchTerm] = React.useState('');
     const [filteredUsers, setFilteredUsers] = React.useState([]);
+    const [editingSchedule, setEditingSchedule] = React.useState(null);
+    const [showScheduleForm, setShowScheduleForm] = React.useState(false);
+    const [newSchedule, setNewSchedule] = React.useState({
+        shipId: '',
+        routeId: '',
+        departureTime: '',
+        departureDate: '',
+        arrivalTime: '',
+        priceNormal: 25,
+        priceMiddle: 40,
+        priceVip: 60
+    });
 
     const t = translations[language];
 
     React.useEffect(() => {
-        fetchUsers();
+        fetchInitialData();
     }, []);
 
     React.useEffect(() => {
         filterUsers();
     }, [users, searchTerm, activeTab]);
 
-    const fetchUsers = async () => {
+    React.useEffect(() => {
+        if (activeTab === 'schedules') {
+            fetchScheduleData();
+        }
+    }, [activeTab]);
+
+    const fetchInitialData = async () => {
         setLoading(true);
         setError('');
         
         try {
-            const response = await api.get('/admin/users');
-            if (response.data.success) {
-                setUsers(response.data.users);
-            } else {
-                setError(response.data.message || 'Failed to load users');
+            // Fetch users
+            const usersResponse = await api.get('/admin/users');
+            if (usersResponse.data.success) {
+                setUsers(usersResponse.data.users);
             }
+
+            // Fetch companies, ships, and routes for schedule management
+            const [companiesRes, routesRes] = await Promise.all([
+                api.get('/companies'),
+                api.get('/routes')
+            ]);
+
+            if (companiesRes.data.success) setCompanies(companiesRes.data.companies);
+            if (routesRes.data.success) setRoutes(routesRes.data.routes);
+
         } catch (error) {
-            console.error('Error fetching users:', error);
-            setError('Failed to load users');
+            console.error('Error fetching initial data:', error);
+            setError('Failed to load data');
         } finally {
             setLoading(false);
+        }
+    };
+
+    const fetchScheduleData = async () => {
+        try {
+            const scheduleResponse = await api.get('/admin/schedules');
+            if (scheduleResponse.data.success) {
+                setSchedules(scheduleResponse.data.schedules);
+            }
+
+            // Fetch all ships for schedule management
+            const allShips = [];
+            for (const company of companies) {
+                try {
+                    const shipsResponse = await api.get(`/ships/${company.id}`);
+                    if (shipsResponse.data.success) {
+                        const shipsWithCompany = shipsResponse.data.ships.map(ship => ({
+                            ...ship,
+                            company_name: company.name
+                        }));
+                        allShips.push(...shipsWithCompany);
+                    }
+                } catch (error) {
+                    console.error(`Error fetching ships for company ${company.id}:`, error);
+                }
+            }
+            setShips(allShips);
+
+        } catch (error) {
+            console.error('Error fetching schedule data:', error);
+            setError('Failed to load schedule data');
         }
     };
 
@@ -83,6 +145,112 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    // Schedule management functions
+    const handleAddSchedule = async (e) => {
+        e.preventDefault();
+        try {
+            const response = await api.post('/admin/schedules', newSchedule);
+            if (response.data.success) {
+                setSuccess('Schedule created successfully');
+                setNewSchedule({
+                    shipId: '',
+                    routeId: '',
+                    departureTime: '',
+                    departureDate: '',
+                    arrivalTime: '',
+                    priceNormal: 25,
+                    priceMiddle: 40,
+                    priceVip: 60
+                });
+                setShowScheduleForm(false);
+                fetchScheduleData();
+                setTimeout(() => setSuccess(''), 3000);
+            } else {
+                setError(response.data.message || 'Failed to create schedule');
+            }
+        } catch (error) {
+            console.error('Error creating schedule:', error);
+            setError('Failed to create schedule');
+        }
+    };
+
+    const handleEditSchedule = (schedule) => {
+        setEditingSchedule(schedule);
+        setNewSchedule({
+            shipId: schedule.ship_id,
+            routeId: schedule.route_id,
+            departureTime: schedule.departure_time,
+            departureDate: schedule.departure_date,
+            arrivalTime: schedule.arrival_time,
+            priceNormal: schedule.price_normal,
+            priceMiddle: schedule.price_middle,
+            priceVip: schedule.price_vip
+        });
+        setShowScheduleForm(true);
+    };
+
+    const handleUpdateSchedule = async (e) => {
+        e.preventDefault();
+        try {
+            const response = await api.put(`/admin/schedules/${editingSchedule.id}`, newSchedule);
+            if (response.data.success) {
+                setSuccess('Schedule updated successfully');
+                setEditingSchedule(null);
+                setNewSchedule({
+                    shipId: '',
+                    routeId: '',
+                    departureTime: '',
+                    departureDate: '',
+                    arrivalTime: '',
+                    priceNormal: 25,
+                    priceMiddle: 40,
+                    priceVip: 60
+                });
+                setShowScheduleForm(false);
+                fetchScheduleData();
+                setTimeout(() => setSuccess(''), 3000);
+            } else {
+                setError(response.data.message || 'Failed to update schedule');
+            }
+        } catch (error) {
+            console.error('Error updating schedule:', error);
+            setError('Failed to update schedule');
+        }
+    };
+
+    const handleDeleteSchedule = async (scheduleId) => {
+        if (!confirm('Are you sure you want to delete this schedule?')) return;
+        
+        try {
+            const response = await api.delete(`/admin/schedules/${scheduleId}`);
+            if (response.data.success) {
+                setSuccess('Schedule deleted successfully');
+                fetchScheduleData();
+                setTimeout(() => setSuccess(''), 3000);
+            } else {
+                setError(response.data.message || 'Failed to delete schedule');
+            }
+        } catch (error) {
+            console.error('Error deleting schedule:', error);
+            setError('Failed to delete schedule');
+        }
+    };
+
+    const cancelScheduleForm = () => {
+        setShowScheduleForm(false);
+        setEditingSchedule(null);
+        setNewSchedule({
+            shipId: '',
+            routeId: '',
+            departureTime: '',
+            departureDate: '',
+            arrivalTime: '',
+            priceNormal: 25,
+            priceMiddle: 40,
+            priceVip: 60
+        });
+    };
+
     const getStatusColor = (status) => {
         const colors = {
             pending: 'var(--warning)',
@@ -102,11 +270,19 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         });
     };
 
+    const formatTime = (time) => {
+        return new Date(`2000-01-01T${time}`).toLocaleTimeString([], { 
+            hour: '2-digit', 
+            minute: '2-digit' 
+        });
+    };
+
     const tabs = [
         { id: 'pending', label: t.pendingApprovals, count: users.filter(u => u.status === 'pending').length },
         { id: 'approved', label: t.approved, count: users.filter(u => u.status === 'approved').length },
         { id: 'rejected', label: t.rejected, count: users.filter(u => u.status === 'rejected').length },
-        { id: 'all', label: t.allUsers, count: users.length }
+        { id: 'all', label: t.allUsers, count: users.length },
+        { id: 'schedules', label: 'Schedule Management', count: schedules.length }
     ];
 
     return (
