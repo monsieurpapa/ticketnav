@@ -1,0 +1,47 @@
+Develop a Ship Ticket Booking Mobile App ("Bateaumobile")**
+
+App Overview:
+Create a mobile app UI for booking ship tickets between Goma and Bukavu. Key features:
+
+Core User Flow:
+Registration/Login:
+
+Users register with phone number, full name, and ID photo upload.
+Admins review profiles (approve/decline) via an admin dashboard.
+Home Screen After Login:
+
+Display a grid of shipping companies (e.g., Emmanuel, Akonkwa) with logos/names.
+Route Selection:
+
+After selecting a company, users choose a route: Goma → Bukavu or Bukavu → Goma.
+Ship Selection:
+
+Show available ships (e.g., Emmanuel 1, Akonkwa 2) with schedules (departure times, dates) for the chosen route.
+Include a timetable/list with departure ports and estimated arrival.
+Ticket Booking:
+
+Select ticket type (Normal, Middle Class, VIP) with clear price differentiation.
+Proceed to payment confirmation with a summary (ship, date, ticket class, price).
+Admin/Super Admin Features:
+Admin Dashboard:
+
+Approve/Decline Users: View user profiles (name, phone, ID photo) and approve/reject.
+User Management: Searchable list of registered users.
+Super Admin Dashboard:
+
+Manage Schedules: Add/edit/delete ship departure times and routes.
+Add Companies/Ships: Input forms to create new companies (e.g., "NewCo") and ships (e.g., "NewCo 1").
+Send Announcements: Push notifications or in-app alerts for schedule changes or news.
+UI Requirements:
+Mobile-First Design: Clean, intuitive navigation with a focus on grids (companies) and lists (ships/schedules).
+Visual Hierarchy: Use cards for companies/ships, color-coded ticket tiers, and clear CTAs (e.g., "Book Now").
+Admin Panels: Tabbed interfaces for user approvals, schedule management, and announcements.
+Example Screens:
+
+Registration (with ID upload).
+Company grid with Emmanuel, Akonkwa, etc.
+Route selection (toggle between Goma↔Bukavu).
+Ship schedule list with departure times.
+Ticket type selector (pricing table).
+Admin dashboard tabs (Users, Schedules, Announcements).
+Style: Modern, nautical-themed accents (e.g., blue/white colors, ship icons). Ensure accessibility for low-network regions
