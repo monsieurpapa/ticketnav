@@ -1,0 +1,149 @@
+const Login = ({ onLogin, onSwitchToRegister, language }) => {
+    const [formData, setFormData] = React.useState({
+        phone: '',
+        password: ''
+    });
+    const [loading, setLoading] = React.useState(false);
+    const [error, setError] = React.useState('');
+
+    const t = translations[language];
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setLoading(true);
+        setError('');
+
+        try {
+            const response = await api.post('/auth/login', formData);
+            
+            if (response.data.success) {
+                localStorage.setItem('token', response.data.token);
+                onLogin(response.data.user);
+            } else {
+                setError(response.data.message || t.loginFailed);
+            }
+        } catch (error) {
+            console.error('Login error:', error);
+            setError(error.response?.data?.message || t.loginFailed);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleChange = (e) => {
+        setFormData({
+            ...formData,
+            [e.target.name]: e.target.value
+        });
+    };
+
+    return (
+        <div className="min-vh-100 d-flex align-items-center justify-content-center" style={{ background: 'linear-gradient(135deg, var(--light-blue) 0%, var(--white) 100%)' }}>
+            <div className="container">
+                <div className="row justify-content-center">
+                    <div className="col-md-6 col-lg-4">
+                        <div className="card shadow-lg border-0" style={{ borderRadius: '20px' }}>
+                            <div className="card-body p-5">
+                                {/* Logo/Header */}
+                                <div className="text-center mb-4">
+                                    <div className="nautical-header p-3 mb-3" style={{ borderRadius: '15px' }}>
+                                        <i className="fas fa-ship ship-icon fa-3x mb-2"></i>
+                                        <h2 className="h4 mb-0 text-white">Bateau Mobile</h2>
+                                        <p className="small mb-0 text-white opacity-75">{t.appSubtitle}</p>
+                                    </div>
+                                </div>
+
+                                {/* Error Message */}
+                                {error && (
+                                    <div className="alert alert-danger" role="alert">
+                                        <i className="fas fa-exclamation-triangle me-2"></i>
+                                        {error}
+                                    </div>
+                                )}
+
+                                {/* Login Form */}
+                                <form onSubmit={handleSubmit}>
+                                    <div className="form-floating mb-3">
+                                        <input
+                                            type="tel"
+                                            className="form-control"
+                                            id="phone"
+                                            name="phone"
+                                            placeholder={t.phoneNumber}
+                                            value={formData.phone}
+                                            onChange={handleChange}
+                                            required
+                                        />
+                                        <label htmlFor="phone">
+                                            <i className="fas fa-phone me-2"></i>
+                                            {t.phoneNumber}
+                                        </label>
+                                    </div>
+
+                                    <div className="form-floating mb-4">
+                                        <input
+                                            type="password"
+                                            className="form-control"
+                                            id="password"
+                                            name="password"
+                                            placeholder={t.password}
+                                            value={formData.password}
+                                            onChange={handleChange}
+                                            required
+                                        />
+                                        <label htmlFor="password">
+                                            <i className="fas fa-lock me-2"></i>
+                                            {t.password}
+                                        </label>
+                                    </div>
+
+                                    <button
+                                        type="submit"
+                                        className="btn btn-nautical w-100 mb-3"
+                                        disabled={loading}
+                                    >
+                                        {loading ? (
+                                            <>
+                                                <div className="spinner-border spinner-border-sm me-2" role="status">
+                                                    <span className="visually-hidden">Loading...</span>
+                                                </div>
+                                                {t.signingIn}
+                                            </>
+                                        ) : (
+                                            <>
+                                                <i className="fas fa-sign-in-alt me-2"></i>
+                                                {t.signIn}
+                                            </>
+                                        )}
+                                    </button>
+                                </form>
+
+                                {/* Register Link */}
+                                <div className="text-center">
+                                    <p className="text-muted mb-2">{t.noAccount}</p>
+                                    <button
+                                        type="button"
+                                        className="btn btn-outline-nautical"
+                                        onClick={onSwitchToRegister}
+                                    >
+                                        <i className="fas fa-user-plus me-2"></i>
+                                        {t.createAccount}
+                                    </button>
+                                </div>
+
+                                {/* Demo Credentials */}
+                                <div className="mt-4 p-3 bg-light rounded">
+                                    <small className="text-muted">
+                                        <strong>{t.demoCredentials}:</strong><br />
+                                        Super Admin: 0000000000 / admin123<br />
+                                        {t.orRegisterNewAccount}
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};

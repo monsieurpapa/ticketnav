@@ -1,0 +1,569 @@
+const express = require('express');
+const cors = require('cors');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcrypt');
+const { Pool } = require('pg');
+
+const app = express();
+const PORT = process.env.PORT || 8000;
+
+// Database connection
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+});
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+app.use(express.static('.'));
+
+// Create uploads directory if it doesn't exist
+const uploadsDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+// Configure multer for file uploads
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        cb(null, 'uploads/');
+    },
+    filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+        cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
+    }
+});
+
+const upload = multer({ 
+    storage: storage,
+    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB limit
+    fileFilter: (req, file, cb) => {
+        const allowedTypes = /jpeg|jpg|png|gif/;
+        const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+        const mimetype = allowedTypes.test(file.mimetype);
+        
+        if (mimetype && extname) {
+            return cb(null, true);
+        } else {
+            cb(new Error('Only image files are allowed'));
+        }
+    }
+});
+
+// JWT secret
+const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
+
+// Auth middleware
+const authenticateToken = (req, res, next) => {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+
+    if (!token) {
+        return res.status(401).json({ success: false, message: 'Access token required' });
+    }
+
+    jwt.verify(token, JWT_SECRET, (err, user) => {
+        if (err) {
+            return res.status(403).json({ success: false, message: 'Invalid token' });
+        }
+        req.user = user;
+        next();
+    });
+};
+
+// Initialize database tables
+const initializeDatabase = async () => {
+    try {
+        // Users table
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                phone VARCHAR(20) UNIQUE NOT NULL,
+                full_name VARCHAR(255) NOT NULL,
+                id_photo VARCHAR(255),
+                password VARCHAR(255) NOT NULL,
+                role VARCHAR(20) DEFAULT 'user',
+                status VARCHAR(20) DEFAULT 'pending',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+
+        // Companies table
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS companies (
+                id SERIAL PRIMARY KEY,
+                name VARCHAR(255) NOT NULL,
+                logo VARCHAR(255),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+
+        // Ships table
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS ships (
+                id SERIAL PRIMARY KEY,
+                company_id INTEGER REFERENCES companies(id),
+                name VARCHAR(255) NOT NULL,
+                capacity INTEGER DEFAULT 100,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+
+        // Routes table
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS routes (
+                id SERIAL PRIMARY KEY,
+                from_location VARCHAR(100) NOT NULL,
+                to_location VARCHAR(100) NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+
+        // Schedules table
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS schedules (
+                id SERIAL PRIMARY KEY,
+                ship_id INTEGER REFERENCES ships(id),
+                route_id INTEGER REFERENCES routes(id),
+                departure_time TIME NOT NULL,
+                departure_date DATE NOT NULL,
+                arrival_time TIME,
+                price_normal DECIMAL(10,2) DEFAULT 0,
+                price_middle DECIMAL(10,2) DEFAULT 0,
+                price_vip DECIMAL(10,2) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+
+        // Bookings table
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS bookings (
+                id SERIAL PRIMARY KEY,
+                user_id INTEGER REFERENCES users(id),
+                schedule_id INTEGER REFERENCES schedules(id),
+                ticket_class VARCHAR(20) NOT NULL,
+                price DECIMAL(10,2) NOT NULL,
+                payment_method VARCHAR(50),
+                payment_status VARCHAR(20) DEFAULT 'pending',
+                booking_status VARCHAR(20) DEFAULT 'booked',
+                qr_code VARCHAR(255),
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        `);
+
+        // Insert default companies
+        const companiesCheck = await pool.query('SELECT COUNT(*) FROM companies');
+        if (parseInt(companiesCheck.rows[0].count) === 0) {
+            await pool.query(`
+                INSERT INTO companies (name) VALUES 
+                ('Emmanuel'), 
+                ('Akonkwa'), 
+                ('Lake Express'), 
+                ('Blue Waters')
+            `);
+        }
+
+        // Insert default routes
+        const routesCheck = await pool.query('SELECT COUNT(*) FROM routes');
+        if (parseInt(routesCheck.rows[0].count) === 0) {
+            await pool.query(`
+                INSERT INTO routes (from_location, to_location) VALUES 
+                ('Goma', 'Bukavu'), 
+                ('Bukavu', 'Goma')
+            `);
+        }
+
+        // Create default super admin
+        const adminCheck = await pool.query("SELECT COUNT(*) FROM users WHERE role = 'super_admin'");
+        if (parseInt(adminCheck.rows[0].count) === 0) {
+            const hashedPassword = await bcrypt.hash('admin123', 10);
+            await pool.query(`
+                INSERT INTO users (phone, full_name, password, role, status) 
+                VALUES ('0000000000', 'Super Admin', $1, 'super_admin', 'approved')
+            `, [hashedPassword]);
+        }
+
+        console.log('Database initialized successfully');
+    } catch (error) {
+        console.error('Database initialization error:', error);
+    }
+};
+
+// Auth routes
+app.post('/api/auth/register', upload.single('idPhoto'), async (req, res) => {
+    try {
+        const { phone, fullName, password } = req.body;
+        const idPhoto = req.file ? req.file.filename : null;
+
+        // Check if user already exists
+        const existingUser = await pool.query('SELECT * FROM users WHERE phone = $1', [phone]);
+        if (existingUser.rows.length > 0) {
+            return res.status(400).json({ success: false, message: 'Phone number already registered' });
+        }
+
+        // Hash password
+        const hashedPassword = await bcrypt.hash(password, 10);
+
+        // Insert user
+        const result = await pool.query(
+            'INSERT INTO users (phone, full_name, password, id_photo) VALUES ($1, $2, $3, $4) RETURNING id, phone, full_name, role, status',
+            [phone, fullName, hashedPassword, idPhoto]
+        );
+
+        res.json({ success: true, message: 'Registration successful. Waiting for admin approval.', user: result.rows[0] });
+    } catch (error) {
+        console.error('Registration error:', error);
+        res.status(500).json({ success: false, message: 'Registration failed' });
+    }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+    try {
+        const { phone, password } = req.body;
+
+        // Find user
+        const result = await pool.query('SELECT * FROM users WHERE phone = $1', [phone]);
+        if (result.rows.length === 0) {
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        const user = result.rows[0];
+
+        // Check password
+        const validPassword = await bcrypt.compare(password, user.password);
+        if (!validPassword) {
+            return res.status(401).json({ success: false, message: 'Invalid credentials' });
+        }
+
+        // Check if user is approved
+        if (user.status !== 'approved' && user.role === 'user') {
+            return res.status(403).json({ success: false, message: 'Account pending approval' });
+        }
+
+        // Generate token
+        const token = jwt.sign(
+            { id: user.id, phone: user.phone, role: user.role },
+            JWT_SECRET,
+            { expiresIn: '24h' }
+        );
+
+        res.json({
+            success: true,
+            token,
+            user: {
+                id: user.id,
+                phone: user.phone,
+                fullName: user.full_name,
+                role: user.role,
+                status: user.status
+            }
+        });
+    } catch (error) {
+        console.error('Login error:', error);
+        res.status(500).json({ success: false, message: 'Login failed' });
+    }
+});
+
+app.get('/api/auth/verify', authenticateToken, async (req, res) => {
+    try {
+        const result = await pool.query(
+            'SELECT id, phone, full_name, role, status FROM users WHERE id = $1',
+            [req.user.id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+
+        res.json({ success: true, user: result.rows[0] });
+    } catch (error) {
+        console.error('Verification error:', error);
+        res.status(500).json({ success: false, message: 'Verification failed' });
+    }
+});
+
+// Companies routes
+app.get('/api/companies', authenticateToken, async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM companies ORDER BY name');
+        res.json({ success: true, companies: result.rows });
+    } catch (error) {
+        console.error('Companies fetch error:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch companies' });
+    }
+});
+
+// Routes routes
+app.get('/api/routes', authenticateToken, async (req, res) => {
+    try {
+        const result = await pool.query('SELECT * FROM routes');
+        res.json({ success: true, routes: result.rows });
+    } catch (error) {
+        console.error('Routes fetch error:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch routes' });
+    }
+});
+
+// Ships routes
+app.get('/api/ships/:companyId', authenticateToken, async (req, res) => {
+    try {
+        const { companyId } = req.params;
+        const result = await pool.query(
+            'SELECT * FROM ships WHERE company_id = $1 ORDER BY name',
+            [companyId]
+        );
+        res.json({ success: true, ships: result.rows });
+    } catch (error) {
+        console.error('Ships fetch error:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch ships' });
+    }
+});
+
+// Schedules routes
+app.get('/api/schedules', authenticateToken, async (req, res) => {
+    try {
+        const { shipId, routeId, date } = req.query;
+        let query = `
+            SELECT s.*, sh.name as ship_name, r.from_location, r.to_location, c.name as company_name
+            FROM schedules s
+            JOIN ships sh ON s.ship_id = sh.id
+            JOIN routes r ON s.route_id = r.id
+            JOIN companies c ON sh.company_id = c.id
+            WHERE 1=1
+        `;
+        const params = [];
+        let paramCount = 0;
+
+        if (shipId) {
+            paramCount++;
+            query += ` AND s.ship_id = $${paramCount}`;
+            params.push(shipId);
+        }
+
+        if (routeId) {
+            paramCount++;
+            query += ` AND s.route_id = $${paramCount}`;
+            params.push(routeId);
+        }
+
+        if (date) {
+            paramCount++;
+            query += ` AND s.departure_date = $${paramCount}`;
+            params.push(date);
+        }
+
+        query += ' ORDER BY s.departure_date, s.departure_time';
+
+        const result = await pool.query(query, params);
+        res.json({ success: true, schedules: result.rows });
+    } catch (error) {
+        console.error('Schedules fetch error:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch schedules' });
+    }
+});
+
+// Bookings routes
+app.post('/api/bookings', authenticateToken, async (req, res) => {
+    try {
+        const { scheduleId, ticketClass, paymentMethod } = req.body;
+        const userId = req.user.id;
+
+        // Get schedule details and price
+        const scheduleResult = await pool.query(`
+            SELECT s.*, sh.name as ship_name, r.from_location, r.to_location, c.name as company_name
+            FROM schedules s
+            JOIN ships sh ON s.ship_id = sh.id
+            JOIN routes r ON s.route_id = r.id
+            JOIN companies c ON sh.company_id = c.id
+            WHERE s.id = $1
+        `, [scheduleId]);
+
+        if (scheduleResult.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Schedule not found' });
+        }
+
+        const schedule = scheduleResult.rows[0];
+        let price;
+        
+        switch (ticketClass) {
+            case 'normal':
+                price = schedule.price_normal;
+                break;
+            case 'middle':
+                price = schedule.price_middle;
+                break;
+            case 'vip':
+                price = schedule.price_vip;
+                break;
+            default:
+                return res.status(400).json({ success: false, message: 'Invalid ticket class' });
+        }
+
+        // Generate QR code data
+        const qrData = `TICKET_${Date.now()}_${userId}_${scheduleId}`;
+
+        // Insert booking
+        const bookingResult = await pool.query(`
+            INSERT INTO bookings (user_id, schedule_id, ticket_class, price, payment_method, qr_code)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING *
+        `, [userId, scheduleId, ticketClass, price, paymentMethod, qrData]);
+
+        res.json({
+            success: true,
+            message: 'Booking created successfully',
+            booking: bookingResult.rows[0],
+            schedule: schedule
+        });
+    } catch (error) {
+        console.error('Booking creation error:', error);
+        res.status(500).json({ success: false, message: 'Failed to create booking' });
+    }
+});
+
+app.get('/api/bookings', authenticateToken, async (req, res) => {
+    try {
+        const userId = req.user.id;
+        const { status } = req.query;
+
+        let query = `
+            SELECT b.*, s.departure_date, s.departure_time, s.arrival_time,
+                   sh.name as ship_name, r.from_location, r.to_location, c.name as company_name
+            FROM bookings b
+            JOIN schedules s ON b.schedule_id = s.id
+            JOIN ships sh ON s.ship_id = sh.id
+            JOIN routes r ON s.route_id = r.id
+            JOIN companies c ON sh.company_id = c.id
+            WHERE b.user_id = $1
+        `;
+        const params = [userId];
+
+        if (status && status !== 'all') {
+            query += ` AND b.booking_status = $2`;
+            params.push(status);
+        }
+
+        query += ' ORDER BY b.created_at DESC';
+
+        const result = await pool.query(query, params);
+        res.json({ success: true, bookings: result.rows });
+    } catch (error) {
+        console.error('Bookings fetch error:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch bookings' });
+    }
+});
+
+// Admin routes
+app.get('/api/admin/users', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Admin access required' });
+        }
+
+        const result = await pool.query(`
+            SELECT id, phone, full_name, id_photo, role, status, created_at
+            FROM users
+            WHERE role = 'user'
+            ORDER BY created_at DESC
+        `);
+
+        res.json({ success: true, users: result.rows });
+    } catch (error) {
+        console.error('Users fetch error:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch users' });
+    }
+});
+
+app.put('/api/admin/users/:userId/status', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Admin access required' });
+        }
+
+        const { userId } = req.params;
+        const { status } = req.body;
+
+        await pool.query(
+            'UPDATE users SET status = $1 WHERE id = $2',
+            [status, userId]
+        );
+
+        res.json({ success: true, message: 'User status updated successfully' });
+    } catch (error) {
+        console.error('User status update error:', error);
+        res.status(500).json({ success: false, message: 'Failed to update user status' });
+    }
+});
+
+// Super Admin routes
+app.post('/api/super-admin/companies', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Super admin access required' });
+        }
+
+        const { name } = req.body;
+        const result = await pool.query(
+            'INSERT INTO companies (name) VALUES ($1) RETURNING *',
+            [name]
+        );
+
+        res.json({ success: true, company: result.rows[0] });
+    } catch (error) {
+        console.error('Company creation error:', error);
+        res.status(500).json({ success: false, message: 'Failed to create company' });
+    }
+});
+
+app.post('/api/super-admin/ships', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Super admin access required' });
+        }
+
+        const { companyId, name, capacity } = req.body;
+        const result = await pool.query(
+            'INSERT INTO ships (company_id, name, capacity) VALUES ($1, $2, $3) RETURNING *',
+            [companyId, name, capacity || 100]
+        );
+
+        res.json({ success: true, ship: result.rows[0] });
+    } catch (error) {
+        console.error('Ship creation error:', error);
+        res.status(500).json({ success: false, message: 'Failed to create ship' });
+    }
+});
+
+app.post('/api/super-admin/schedules', authenticateToken, async (req, res) => {
+    try {
+        if (req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Super admin access required' });
+        }
+
+        const { shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip } = req.body;
+        
+        const result = await pool.query(`
+            INSERT INTO schedules (ship_id, route_id, departure_time, departure_date, arrival_time, price_normal, price_middle, price_vip)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING *
+        `, [shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip]);
+
+        res.json({ success: true, schedule: result.rows[0] });
+    } catch (error) {
+        console.error('Schedule creation error:', error);
+        res.status(500).json({ success: false, message: 'Failed to create schedule' });
+    }
+});
+
+// Serve uploaded files
+app.use('/uploads', express.static('uploads'));
+
+// Start server
+app.listen(PORT, '0.0.0.0', async () => {
+    console.log(`Server running on http://0.0.0.0:${PORT}`);
+    await initializeDatabase();
+});
