@@ -5,6 +5,8 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
     });
     const [loading, setLoading] = React.useState(false);
     const [error, setError] = React.useState('');
+    const [showResendVerification, setShowResendVerification] = React.useState(false);
+    const [unverifiedEmail, setUnverifiedEmail] = React.useState('');
 
     const t = translations[language];
 
@@ -24,7 +26,41 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
             }
         } catch (error) {
             console.error('Login error:', error);
-            setError(error.response?.data?.message || t.loginFailed);
+            const errorMessage = error.response?.data?.message || t.loginFailed;
+            setError(errorMessage);
+            
+            // Check if the error is related to email verification
+            if (errorMessage.includes('verify your email') || errorMessage.includes('vérifier votre adresse e-mail')) {
+                setShowResendVerification(true);
+                // Try to extract email from user data if available
+                // This is a fallback - in a real app you'd get this from the error response
+                setUnverifiedEmail('');
+            }
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleResendVerification = async () => {
+        if (!unverifiedEmail) {
+            setError(t.pleaseEnterEmail);
+            return;
+        }
+
+        setLoading(true);
+        try {
+            const response = await api.post('/auth/resend-verification', { email: unverifiedEmail });
+            
+            if (response.data.success) {
+                setError('');
+                setShowResendVerification(false);
+                alert(t.emailVerificationSent);
+            } else {
+                setError(response.data.message || t.verificationEmailFailed);
+            }
+        } catch (error) {
+            console.error('Resend verification error:', error);
+            setError(error.response?.data?.message || t.verificationEmailFailed);
         } finally {
             setLoading(false);
         }

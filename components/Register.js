@@ -11,6 +11,8 @@ const Register = ({ onSwitchToLogin, language }) => {
     const [loading, setLoading] = React.useState(false);
     const [error, setError] = React.useState('');
     const [success, setSuccess] = React.useState('');
+    const [showResendVerification, setShowResendVerification] = React.useState(false);
+    const [registeredEmail, setRegisteredEmail] = React.useState('');
 
     const t = translations[language];
 
@@ -56,15 +58,49 @@ const Register = ({ onSwitchToLogin, language }) => {
 
             if (data.success) {
                 setSuccess(data.message);
+                setRegisteredEmail(formData.email);
+                if (!data.emailSent) {
+                    setShowResendVerification(true);
+                }
                 setTimeout(() => {
                     onSwitchToLogin();
-                }, 3000);
+                }, 5000);
             } else {
                 setError(data.message || t.registrationFailed);
             }
         } catch (error) {
             console.error('Registration error:', error);
             setError(t.registrationFailed);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleResendVerification = async () => {
+        setLoading(true);
+        setError('');
+        setSuccess('');
+
+        try {
+            const response = await fetch('/api/auth/resend-verification', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ email: registeredEmail })
+            });
+
+            const data = await response.json();
+
+            if (data.success) {
+                setSuccess(t.emailVerificationSent);
+                setShowResendVerification(false);
+            } else {
+                setError(data.message || t.verificationEmailFailed);
+            }
+        } catch (error) {
+            console.error('Resend verification error:', error);
+            setError(t.verificationEmailFailed);
         } finally {
             setLoading(false);
         }
@@ -281,6 +317,30 @@ const Register = ({ onSwitchToLogin, language }) => {
                                             </>
                                         )}
                                     </button>
+
+                                    {/* Resend Verification Button */}
+                                    {showResendVerification && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-outline-primary w-100 mb-3"
+                                            onClick={handleResendVerification}
+                                            disabled={loading}
+                                        >
+                                            {loading ? (
+                                                <>
+                                                    <div className="spinner-border spinner-border-sm me-2" role="status">
+                                                        <span className="visually-hidden">Loading...</span>
+                                                    </div>
+                                                    Sending...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <i className="fas fa-envelope me-2"></i>
+                                                    {t.resendVerification}
+                                                </>
+                                            )}
+                                        </button>
+                                    )}
                                 </form>
 
                                 {/* Login Link */}

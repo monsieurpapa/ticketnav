@@ -31,6 +31,15 @@ const translations = {
         invalidFileType: "Please select a valid image file",
         fileTooLarge: "File size must be less than 5MB",
         registrationInfo: "Your account will be reviewed by an administrator before activation.",
+        email: "Email Address",
+        emailVerification: "Email Verification",
+        emailVerificationSent: "Verification email sent! Please check your inbox.",
+        emailAlreadyVerified: "Email already verified",
+        resendVerification: "Resend Verification Email",
+        verificationEmailFailed: "Failed to send verification email",
+        pleaseVerifyEmail: "Please verify your email address to continue",
+        checkYourEmail: "Check your email for verification link",
+        pleaseEnterEmail: "Please enter your email address",
         
         // Navigation & General
         home: "Home",
@@ -286,6 +295,14 @@ const translations = {
         invalidFileType: "Veuillez sélectionner un fichier image valide",
         fileTooLarge: "La taille du fichier doit être inférieure à 5MB",
         registrationInfo: "Votre compte sera examiné par un administrateur avant activation.",
+        email: "Adresse E-mail",
+        emailVerification: "Vérification E-mail",
+        emailVerificationSent: "E-mail de vérification envoyé! Vérifiez votre boîte de réception.",
+        emailAlreadyVerified: "E-mail déjà vérifié",
+        resendVerification: "Renvoyer l'E-mail de Vérification",
+        verificationEmailFailed: "Échec de l'envoi de l'e-mail de vérification",
+        pleaseVerifyEmail: "Veuillez vérifier votre adresse e-mail pour continuer",
+        checkYourEmail: "Vérifiez votre e-mail pour le lien de vérification",
         
         // Navigation & General
         home: "Accueil",
