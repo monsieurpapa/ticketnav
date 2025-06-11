@@ -409,7 +409,7 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
                 )}
 
                 {/* Users List */}
-                {!loading && (
+                {!loading && activeTab !== 'schedules' && (
                     <div className="card border-0 shadow-sm">
                         <div className="card-body">
                             {filteredUsers.length === 0 ? (
@@ -524,6 +524,260 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
                                     ))}
                                 </div>
                             )}
+                        </div>
+                    </div>
+                )}
+
+                {/* Schedule Management */}
+                {activeTab === 'schedules' && (
+                    <div>
+                        {/* Add Schedule Button */}
+                        <div className="d-flex justify-content-between align-items-center mb-4">
+                            <h5 className="mb-0">
+                                <i className="fas fa-calendar-alt me-2"></i>
+                                Schedule Management
+                            </h5>
+                            <button
+                                className="btn btn-nautical"
+                                onClick={() => setShowScheduleForm(true)}
+                                disabled={showScheduleForm}
+                            >
+                                <i className="fas fa-plus me-2"></i>
+                                Add New Schedule
+                            </button>
+                        </div>
+
+                        {/* Schedule Form */}
+                        {showScheduleForm && (
+                            <div className="card mb-4 border-0 shadow-sm">
+                                <div className="card-body">
+                                    <div className="d-flex justify-content-between align-items-center mb-3">
+                                        <h6 className="card-title mb-0">
+                                            {editingSchedule ? 'Edit Schedule' : 'Add New Schedule'}
+                                        </h6>
+                                        <button
+                                            className="btn btn-outline-secondary btn-sm"
+                                            onClick={cancelScheduleForm}
+                                        >
+                                            <i className="fas fa-times"></i>
+                                        </button>
+                                    </div>
+                                    
+                                    <form onSubmit={editingSchedule ? handleUpdateSchedule : handleAddSchedule}>
+                                        <div className="row">
+                                            <div className="col-md-6">
+                                                <div className="form-floating mb-3">
+                                                    <select
+                                                        className="form-select"
+                                                        id="shipSelect"
+                                                        value={newSchedule.shipId}
+                                                        onChange={(e) => setNewSchedule({ ...newSchedule, shipId: e.target.value })}
+                                                        required
+                                                    >
+                                                        <option value="">Select Ship</option>
+                                                        {ships.map(ship => (
+                                                            <option key={ship.id} value={ship.id}>
+                                                                {ship.name} ({ship.company_name})
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <label htmlFor="shipSelect">Ship</label>
+                                                </div>
+                                            </div>
+                                            <div className="col-md-6">
+                                                <div className="form-floating mb-3">
+                                                    <select
+                                                        className="form-select"
+                                                        id="routeSelect"
+                                                        value={newSchedule.routeId}
+                                                        onChange={(e) => setNewSchedule({ ...newSchedule, routeId: e.target.value })}
+                                                        required
+                                                    >
+                                                        <option value="">Select Route</option>
+                                                        {routes.map(route => (
+                                                            <option key={route.id} value={route.id}>
+                                                                {route.from_location} → {route.to_location}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                    <label htmlFor="routeSelect">Route</label>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        <div className="row">
+                                            <div className="col-md-4">
+                                                <div className="form-floating mb-3">
+                                                    <input
+                                                        type="date"
+                                                        className="form-control"
+                                                        id="departureDate"
+                                                        value={newSchedule.departureDate}
+                                                        onChange={(e) => setNewSchedule({ ...newSchedule, departureDate: e.target.value })}
+                                                        required
+                                                    />
+                                                    <label htmlFor="departureDate">Departure Date</label>
+                                                </div>
+                                            </div>
+                                            <div className="col-md-4">
+                                                <div className="form-floating mb-3">
+                                                    <input
+                                                        type="time"
+                                                        className="form-control"
+                                                        id="departureTime"
+                                                        value={newSchedule.departureTime}
+                                                        onChange={(e) => setNewSchedule({ ...newSchedule, departureTime: e.target.value })}
+                                                        required
+                                                    />
+                                                    <label htmlFor="departureTime">Departure Time</label>
+                                                </div>
+                                            </div>
+                                            <div className="col-md-4">
+                                                <div className="form-floating mb-3">
+                                                    <input
+                                                        type="time"
+                                                        className="form-control"
+                                                        id="arrivalTime"
+                                                        value={newSchedule.arrivalTime}
+                                                        onChange={(e) => setNewSchedule({ ...newSchedule, arrivalTime: e.target.value })}
+                                                    />
+                                                    <label htmlFor="arrivalTime">Arrival Time</label>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="row">
+                                            <div className="col-md-4">
+                                                <div className="form-floating mb-3">
+                                                    <input
+                                                        type="number"
+                                                        step="0.01"
+                                                        className="form-control"
+                                                        id="priceNormal"
+                                                        value={newSchedule.priceNormal}
+                                                        onChange={(e) => setNewSchedule({ ...newSchedule, priceNormal: e.target.value })}
+                                                        required
+                                                    />
+                                                    <label htmlFor="priceNormal">Normal Class Price ($)</label>
+                                                </div>
+                                            </div>
+                                            <div className="col-md-4">
+                                                <div className="form-floating mb-3">
+                                                    <input
+                                                        type="number"
+                                                        step="0.01"
+                                                        className="form-control"
+                                                        id="priceMiddle"
+                                                        value={newSchedule.priceMiddle}
+                                                        onChange={(e) => setNewSchedule({ ...newSchedule, priceMiddle: e.target.value })}
+                                                        required
+                                                    />
+                                                    <label htmlFor="priceMiddle">Middle Class Price ($)</label>
+                                                </div>
+                                            </div>
+                                            <div className="col-md-4">
+                                                <div className="form-floating mb-3">
+                                                    <input
+                                                        type="number"
+                                                        step="0.01"
+                                                        className="form-control"
+                                                        id="priceVip"
+                                                        value={newSchedule.priceVip}
+                                                        onChange={(e) => setNewSchedule({ ...newSchedule, priceVip: e.target.value })}
+                                                        required
+                                                    />
+                                                    <label htmlFor="priceVip">VIP Class Price ($)</label>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="d-flex gap-2">
+                                            <button type="submit" className="btn btn-nautical">
+                                                <i className={`fas ${editingSchedule ? 'fa-save' : 'fa-plus'} me-2`}></i>
+                                                {editingSchedule ? 'Update Schedule' : 'Create Schedule'}
+                                            </button>
+                                            <button type="button" className="btn btn-outline-secondary" onClick={cancelScheduleForm}>
+                                                Cancel
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Schedules List */}
+                        <div className="card border-0 shadow-sm">
+                            <div className="card-body">
+                                {schedules.length === 0 ? (
+                                    <div className="text-center py-5">
+                                        <i className="fas fa-calendar-alt fa-3x text-muted mb-3"></i>
+                                        <h5 className="text-muted">No schedules found</h5>
+                                        <p className="text-muted">Create your first schedule to get started.</p>
+                                    </div>
+                                ) : (
+                                    <div className="table-responsive">
+                                        <table className="table table-hover">
+                                            <thead className="table-light">
+                                                <tr>
+                                                    <th>Ship</th>
+                                                    <th>Route</th>
+                                                    <th>Date</th>
+                                                    <th>Departure</th>
+                                                    <th>Arrival</th>
+                                                    <th>Prices ($)</th>
+                                                    <th>Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {schedules.map((schedule) => (
+                                                    <tr key={schedule.id}>
+                                                        <td>
+                                                            <div>
+                                                                <strong>{schedule.ship_name}</strong>
+                                                                <br />
+                                                                <small className="text-muted">{schedule.company_name}</small>
+                                                            </div>
+                                                        </td>
+                                                        <td>
+                                                            <span className="badge bg-info">
+                                                                {schedule.from_location} → {schedule.to_location}
+                                                            </span>
+                                                        </td>
+                                                        <td>{formatDate(schedule.departure_date)}</td>
+                                                        <td>{formatTime(schedule.departure_time)}</td>
+                                                        <td>{schedule.arrival_time ? formatTime(schedule.arrival_time) : 'N/A'}</td>
+                                                        <td>
+                                                            <div className="small">
+                                                                <div>Normal: ${schedule.price_normal}</div>
+                                                                <div>Middle: ${schedule.price_middle}</div>
+                                                                <div>VIP: ${schedule.price_vip}</div>
+                                                            </div>
+                                                        </td>
+                                                        <td>
+                                                            <div className="btn-group btn-group-sm" role="group">
+                                                                <button
+                                                                    className="btn btn-outline-primary"
+                                                                    onClick={() => handleEditSchedule(schedule)}
+                                                                    title="Edit Schedule"
+                                                                >
+                                                                    <i className="fas fa-edit"></i>
+                                                                </button>
+                                                                <button
+                                                                    className="btn btn-outline-danger"
+                                                                    onClick={() => handleDeleteSchedule(schedule.id)}
+                                                                    title="Delete Schedule"
+                                                                >
+                                                                    <i className="fas fa-trash"></i>
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 )}
