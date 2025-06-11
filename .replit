@@ -28,5 +28,9 @@ waitForPort = 5000
 run = ["sh", "-c", "npm install express cors multer jsonwebtoken bcrypt pg && node server.js"]
 
 [[ports]]
+localPort = 5000
+externalPort = 5000
+
+[[ports]]
 localPort = 8000
 externalPort = 80
