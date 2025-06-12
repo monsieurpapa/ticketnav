@@ -154,6 +154,34 @@ const generateVerificationToken = () => {
     return crypto.randomBytes(32).toString('hex');
 };
 
+// Admin notification system
+const notifyAdminsOfRegistration = async (user, registrationType = 'Email') => {
+    try {
+        // Get all admin users
+        const admins = await pool.query("SELECT email FROM users WHERE role IN ('admin', 'super_admin') AND email IS NOT NULL");
+        
+        console.log('\n=== ADMIN NOTIFICATION ===');
+        console.log(`New ${registrationType} Registration:`);
+        console.log(`Name: ${user.full_name}`);
+        console.log(`Email: ${user.email}`);
+        console.log(`Phone: ${user.phone}`);
+        console.log(`Registration Type: ${registrationType}`);
+        console.log(`Status: ${user.status}`);
+        console.log(`Admin Review Required: YES`);
+        console.log('========================\n');
+
+        // In production, send actual email notifications to admins
+        for (const admin of admins.rows) {
+            console.log(`Would notify admin: ${admin.email}`);
+        }
+
+        return true;
+    } catch (error) {
+        console.error('Admin notification error:', error);
+        return false;
+    }
+};
+
 // Send verification email
 const sendVerificationEmail = async (email, token, fullName) => {
     const verificationUrl = `${process.env.BASE_URL || 'http://localhost:5000'}/api/auth/verify-email?token=${token}`;
