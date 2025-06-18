@@ -26,6 +26,9 @@ const pool = new Pool({
 // Middleware
 app.use(cors());
 app.use(express.json());
+// Serve PWA files from the 'public' directory
+app.use(express.static(path.join(__dirname, 'public')));
+// Serve other static files from the root directory
 app.use(express.static('.'));
 
 // Session configuration for Google OAuth
