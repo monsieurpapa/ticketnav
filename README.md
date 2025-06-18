@@ -33,8 +33,8 @@ Using Docker is the recommended way to run the application as it provides a cons
 
 1.  **Clone the repository:**
     ```bash
-    git clone https://github.com/your-username/ticket-navigator.git
-    cd ticket-navigator
+    git clone https://github.com/your-username/ticketnav.git
+    cd ticketnav
     ```
 
 2.  **Create the environment file:**
@@ -121,8 +121,8 @@ If you prefer not to use Docker, you can set up a local development environment.
 
 1.  **Clone and install dependencies:**
     ```bash
-    git clone https://github.com/your-username/ticket-navigator.git
-    cd ticket-navigator
+    git clone https://github.com/your-username/ticketnav.git
+    cd ticketnav
     npm install
     ```
 
