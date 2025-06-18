@@ -1,3 +1,14 @@
+/**
+ * The SuperAdminDashboard component provides a comprehensive interface for super administrators to manage the entire system.
+ * @param {object} props - The component's props.
+ * @param {object} props.user - The current super admin user object.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered SuperAdminDashboard component.
+ */
+
+
 const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
     const [activeTab, setActiveTab] = React.useState('companies');
     const [loading, setLoading] = React.useState(false);
@@ -51,6 +62,9 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     }, [activeTab, companies]);
 
+    /**
+     * Fetches the initial data required for the dashboard, starting with companies.
+     */
     const fetchInitialData = async () => {
         setLoading(true);
         try {
@@ -62,6 +76,9 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Fetches the list of all companies from the server.
+     */
     const fetchCompanies = async () => {
         try {
             const response = await api.get('/companies');
@@ -73,6 +90,9 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Fetches the list of all ships from the server, associating them with their respective companies.
+     */
     const fetchShips = async () => {
         try {
             // Fetch ships for all companies
@@ -93,6 +113,9 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Fetches the list of all schedules from the server.
+     */
     const fetchSchedules = async () => {
         try {
             const response = await api.get('/schedules');
@@ -104,6 +127,9 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Fetches the list of all routes from the server.
+     */
     const fetchRoutes = async () => {
         try {
             const response = await api.get('/routes');
@@ -116,6 +142,10 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
     };
 
     // Company management
+    /**
+     * Handles the form submission to add a new company.
+     * @param {object} e - The form submission event.
+     */
     const handleAddCompany = async (e) => {
         e.preventDefault();
         if (!newCompany.name.trim()) {
@@ -142,6 +172,10 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
     };
 
     // Ship management
+    /**
+     * Handles the form submission to add a new ship.
+     * @param {object} e - The form submission event.
+     */
     const handleAddShip = async (e) => {
         e.preventDefault();
         if (!newShip.companyId || !newShip.name.trim()) {
@@ -168,6 +202,10 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
     };
 
     // Schedule management
+    /**
+     * Handles the form submission to add a new schedule.
+     * @param {object} e - The form submission event.
+     */
     const handleAddSchedule = async (e) => {
         e.preventDefault();
         if (!newSchedule.shipId || !newSchedule.routeId || !newSchedule.departureTime || !newSchedule.departureDate) {
@@ -202,6 +240,11 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Formats a date string into a localized, readable format.
+     * @param {string} dateString - The date string to format.
+     * @returns {string} The formatted date string.
+     */
     const formatDate = (dateString) => {
         return new Date(dateString).toLocaleDateString(language, {
             year: 'numeric',
@@ -210,6 +253,11 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Formats a time string into a localized, readable format.
+     * @param {string} time - The time string to format (e.g., '08:00:00').
+     * @returns {string} The formatted time string (e.g., '08:00 AM').
+     */
     const formatTime = (time) => {
         return new Date(`2000-01-01T${time}`).toLocaleTimeString([], { 
             hour: '2-digit', 
@@ -221,6 +269,7 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
         { id: 'companies', label: t.companyManagement, icon: 'fas fa-building' },
         { id: 'ships', label: t.shipManagement, icon: 'fas fa-ship' },
         { id: 'schedules', label: t.scheduleManagement, icon: 'fas fa-calendar-alt' },
+
         { id: 'announcements', label: t.announcements, icon: 'fas fa-bullhorn' }
     ];
 
@@ -306,16 +355,16 @@ const SuperAdminDashboard = ({ user, onNavigate, onBack, language }) => {
 
                 {/* Tabs */}
                 <div className="admin-tabs">
-                    {tabs.map((tab) => (
-                        <button
-                            key={tab.id}
-                            className={`admin-tab ${activeTab === tab.id ? 'active' : ''}`}
-                            onClick={() => setActiveTab(tab.id)}
-                        >
-                            <i className={`${tab.icon} me-2`}></i>
-                            {tab.label}
-                        </button>
-                    ))}
+                    <ul className="nav nav-tabs">
+                        {tabs.map((tab) => (
+                            <li key={tab.id} className="nav-item">
+                                <a className={`nav-link ${activeTab === tab.id ? 'active' : ''}`} href="#" onClick={() => setActiveTab(tab.id)}>
+                                    <i className={`${tab.icon} me-2`}></i>
+                                    {tab.label}
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
                 </div>
 
                 {/* Tab Content */}

@@ -1,3 +1,10 @@
+/**
+ * The Register component provides a form for new users to create an account.
+ * @param {object} props - The component's props.
+ * @param {function} props.onSwitchToLogin - A function to switch to the login view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered Register component.
+ */
 const Register = ({ onSwitchToLogin, language }) => {
     const [formData, setFormData] = React.useState({
         phone: '',
@@ -16,6 +23,10 @@ const Register = ({ onSwitchToLogin, language }) => {
 
     const t = translations[language];
 
+    /**
+     * Handles the form submission for user registration.
+     * @param {object} e - The form submission event.
+     */
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
@@ -76,6 +87,9 @@ const Register = ({ onSwitchToLogin, language }) => {
         }
     };
 
+    /**
+     * Handles the request to resend a verification email for a newly registered user.
+     */
     const handleResendVerification = async () => {
         setLoading(true);
         setError('');
@@ -106,6 +120,10 @@ const Register = ({ onSwitchToLogin, language }) => {
         }
     };
 
+    /**
+     * Updates the form data state when the user types in an input field.
+     * @param {object} e - The input change event.
+     */
     const handleChange = (e) => {
         setFormData({
             ...formData,
@@ -113,6 +131,10 @@ const Register = ({ onSwitchToLogin, language }) => {
         });
     };
 
+    /**
+     * Handles the selection of an ID photo, validates it, and creates a preview.
+     * @param {object} e - The file input change event.
+     */
     const handlePhotoChange = (e) => {
         const file = e.target.files[0];
         if (file) {

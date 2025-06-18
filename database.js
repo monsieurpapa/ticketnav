@@ -12,6 +12,10 @@ const pool = new Pool({
 });
 
 // Test database connection
+/**
+ * Tests the database connection.
+ * @returns {Promise<boolean>} True if the connection is successful, false otherwise.
+ */
 const testConnection = async () => {
     try {
         const client = await pool.connect();
@@ -25,6 +29,12 @@ const testConnection = async () => {
 };
 
 // Execute query with error handling
+/**
+ * Executes a SQL query.
+ * @param {string} text - The SQL query text.
+ * @param {Array} params - The parameters for the query.
+ * @returns {Promise<object>} The result of the query.
+ */
 const query = async (text, params) => {
     try {
         const start = Date.now();
@@ -39,6 +49,11 @@ const query = async (text, params) => {
 };
 
 // Transaction wrapper
+/**
+ * Executes a transaction.
+ * @param {function} callback - The callback function to execute within the transaction.
+ * @returns {Promise<object>} The result of the transaction.
+ */
 const transaction = async (callback) => {
     const client = await pool.connect();
     try {
@@ -55,6 +70,10 @@ const transaction = async (callback) => {
 };
 
 // Database schema initialization
+/**
+ * Initializes the database schema by creating tables and indexes.
+ * @returns {Promise<boolean>} True if the schema is initialized successfully, false otherwise.
+ */
 const initSchema = async () => {
     try {
         // Create users table
@@ -207,6 +226,9 @@ const initSchema = async () => {
 };
 
 // Seed default data
+/**
+ * Seeds the database with initial data.
+ */
 const seedData = async () => {
     try {
         // Check if data already exists
@@ -294,6 +316,9 @@ const seedData = async () => {
 };
 
 // User management functions
+/**
+ * An object containing functions for user management.
+ */
 const userFunctions = {
     create: async (userData) => {
         const { phone, fullName, password, idPhoto, role = 'user' } = userData;
@@ -327,6 +352,9 @@ const userFunctions = {
 };
 
 // Booking management functions
+/**
+ * An object containing functions for booking management.
+ */
 const bookingFunctions = {
     create: async (bookingData) => {
         const { userId, scheduleId, ticketClass, price, paymentMethod, qrCode } = bookingData;

@@ -1,3 +1,17 @@
+/**
+ * The AdminDashboard component provides a user interface for administrators to manage users and schedules.
+ * @param {object} props - The component's props.
+ * @param {object} props.user - The current user object.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered AdminDashboard component.
+ */
+import React from 'react';
+import api from '../utils/api';
+import translations from '../utils/translations';
+
+
 const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
     const [activeTab, setActiveTab] = React.useState('pending');
     const [users, setUsers] = React.useState([]);
@@ -39,6 +53,9 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     }, [activeTab]);
 
+    /**
+     * Fetches the initial data required for the admin dashboard, including users, companies, and routes.
+     */
     const fetchInitialData = async () => {
         setLoading(true);
         setError('');
@@ -67,6 +84,9 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Fetches the schedule data and all ships for schedule management.
+     */
     const fetchScheduleData = async () => {
         try {
             const scheduleResponse = await api.get('/admin/schedules');
@@ -98,6 +118,9 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Filters the list of users based on the active tab and search term.
+     */
     const filterUsers = () => {
         let filtered = users;
 
@@ -120,6 +143,11 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         setFilteredUsers(filtered);
     };
 
+    /**
+     * Handles the update of a user's status (e.g., 'approved', 'rejected').
+     * @param {number} userId - The ID of the user to update.
+     * @param {string} newStatus - The new status to set for the user.
+     */
     const handleUserStatusUpdate = async (userId, newStatus) => {
         try {
             const response = await api.put(`/admin/users/${userId}/status`, { status: newStatus });
@@ -146,6 +174,10 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
     };
 
     // Schedule management functions
+    /**
+     * Handles the submission of the form to add a new schedule.
+     * @param {object} e - The form submission event.
+     */
     const handleAddSchedule = async (e) => {
         e.preventDefault();
         try {
@@ -174,6 +206,10 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Sets the state to edit an existing schedule.
+     * @param {object} schedule - The schedule object to edit.
+     */
     const handleEditSchedule = (schedule) => {
         setEditingSchedule(schedule);
         setNewSchedule({
@@ -189,6 +225,10 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         setShowScheduleForm(true);
     };
 
+    /**
+     * Handles the submission of the form to update an existing schedule.
+     * @param {object} e - The form submission event.
+     */
     const handleUpdateSchedule = async (e) => {
         e.preventDefault();
         try {
@@ -218,6 +258,10 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Handles the deletion of a schedule.
+     * @param {number} scheduleId - The ID of the schedule to delete.
+     */
     const handleDeleteSchedule = async (scheduleId) => {
         if (!confirm('Are you sure you want to delete this schedule?')) return;
         
@@ -236,6 +280,9 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Cancels the schedule form, resetting its state.
+     */
     const cancelScheduleForm = () => {
         setShowScheduleForm(false);
         setEditingSchedule(null);
@@ -251,6 +298,11 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Gets the color associated with a user status.
+     * @param {string} status - The user status.
+     * @returns {string} The color code for the status.
+     */
     const getStatusColor = (status) => {
         const colors = {
             pending: 'var(--warning)',
@@ -260,6 +312,11 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         return colors[status] || 'var(--gray)';
     };
 
+    /**
+     * Formats a date string into a localized date and time format.
+     * @param {string} dateString - The date string to format.
+     * @returns {string} The formatted date string.
+     */
     const formatDate = (dateString) => {
         return new Date(dateString).toLocaleDateString(language, {
             year: 'numeric',
@@ -270,6 +327,11 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Formats a time string into a localized time format.
+     * @param {string} time - The time string to format.
+     * @returns {string} The formatted time string.
+     */
     const formatTime = (time) => {
         return new Date(`2000-01-01T${time}`).toLocaleTimeString([], { 
             hour: '2-digit', 
@@ -282,7 +344,8 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
         { id: 'approved', label: t.approved, count: users.filter(u => u.status === 'approved').length },
         { id: 'rejected', label: t.rejected, count: users.filter(u => u.status === 'rejected').length },
         { id: 'all', label: t.allUsers, count: users.length },
-        { id: 'schedules', label: 'Schedule Management', count: schedules.length }
+        { id: 'schedules', label: 'Schedule Management', count: schedules.length },
+
     ];
 
     return (
@@ -529,6 +592,10 @@ const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
                 )}
 
                 {/* Schedule Management */}
+                {activeTab === 'userManagement' && (
+                    <UserManagement />
+                )}
+
                 {activeTab === 'schedules' && (
                     <div>
                         {/* Add Schedule Button */}

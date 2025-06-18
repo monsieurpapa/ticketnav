@@ -1,3 +1,11 @@
+/**
+ * The ShipSelection component allows the user to select a ship and departure time for a chosen route.
+ * @param {object} props - The component's props.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered ShipSelection component.
+ */
 const ShipSelection = ({ onNavigate, onBack, language }) => {
     const [schedules, setSchedules] = React.useState([]);
     const [selectedSchedule, setSelectedSchedule] = React.useState(null);
@@ -21,6 +29,11 @@ const ShipSelection = ({ onNavigate, onBack, language }) => {
         }
     }, [selectedDate]);
 
+    /**
+     * Fetches the schedules for a given route and date from the server.
+     * @param {number} routeId - The ID of the selected route.
+     * @param {string} date - The selected date in 'YYYY-MM-DD' format.
+     */
     const fetchSchedules = async (routeId, date) => {
         setLoading(true);
         setError('');
@@ -40,18 +53,30 @@ const ShipSelection = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Handles the selection of a schedule and stores it in session storage.
+     * @param {object} schedule - The selected schedule object.
+     */
     const handleScheduleSelect = (schedule) => {
         setSelectedSchedule(schedule);
         // Store selected schedule for next step
         sessionStorage.setItem('selectedSchedule', JSON.stringify(schedule));
     };
 
+    /**
+     * Navigates to the booking view if a schedule has been selected.
+     */
     const handleContinue = () => {
         if (selectedSchedule) {
             onNavigate('booking');
         }
     };
 
+    /**
+     * Formats a time string into a more readable format.
+     * @param {string} time - The time string to format (e.g., '08:00:00').
+     * @returns {string} The formatted time string (e.g., '08:00 AM').
+     */
     const formatTime = (time) => {
         return new Date(`2000-01-01T${time}`).toLocaleTimeString([], { 
             hour: '2-digit', 
@@ -59,6 +84,10 @@ const ShipSelection = ({ onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Generates an array of dates for the next 7 days.
+     * @returns {Array<object>} An array of date objects, each with a value, label, and isToday flag.
+     */
     const getNextWeekDates = () => {
         const dates = [];
         const today = new Date();
@@ -80,6 +109,11 @@ const ShipSelection = ({ onNavigate, onBack, language }) => {
         return dates;
     };
 
+    /**
+     * Gets a color associated with a ticket class.
+     * @param {string} className - The name of the ticket class (e.g., 'normal', 'middle', 'vip').
+     * @returns {string} The CSS color value for the ticket class.
+     */
     const getTicketClassColor = (className) => {
         const colors = {
             normal: 'var(--success)',

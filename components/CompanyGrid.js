@@ -1,3 +1,11 @@
+/**
+ * The CompanyGrid component displays a grid of shipping companies for the user to select from.
+ * @param {object} props - The component's props.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered CompanyGrid component.
+ */
 const CompanyGrid = ({ onNavigate, onBack, language }) => {
     const [companies, setCompanies] = React.useState([]);
     const [loading, setLoading] = React.useState(true);
@@ -9,6 +17,9 @@ const CompanyGrid = ({ onNavigate, onBack, language }) => {
         fetchCompanies();
     }, []);
 
+    /**
+     * Fetches the list of companies from the server.
+     */
     const fetchCompanies = async () => {
         try {
             const response = await api.get('/companies');
@@ -25,12 +36,21 @@ const CompanyGrid = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Handles the selection of a company and navigates to the route selection view.
+     * @param {object} company - The selected company object.
+     */
     const handleCompanySelect = (company) => {
         // Store selected company for next step
         sessionStorage.setItem('selectedCompany', JSON.stringify(company));
         onNavigate('routes');
     };
 
+    /**
+     * Gets the icon for a company based on its name.
+     * @param {string} name - The name of the company.
+     * @returns {string} The CSS class for the company icon.
+     */
     const getCompanyIcon = (name) => {
         const icons = {
             'Emmanuel': 'fas fa-ship',
@@ -41,6 +61,11 @@ const CompanyGrid = ({ onNavigate, onBack, language }) => {
         return icons[name] || 'fas fa-ship';
     };
 
+    /**
+     * Gets a color for a company based on its index in the list.
+     * @param {number} index - The index of the company.
+     * @returns {string} The color code for the company.
+     */
     const getCompanyColor = (index) => {
         const colors = [
             'var(--primary-blue)',

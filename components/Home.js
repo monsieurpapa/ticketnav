@@ -1,3 +1,13 @@
+/**
+ * The Home component is the main dashboard for the user after logging in.
+ * It displays a greeting, menu options, and announcements.
+ * @param {object} props - The component's props.
+ * @param {object} props.user - The current user object.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onLogout - A function to handle user logout.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered Home component.
+ */
 const Home = ({ user, onNavigate, onLogout, language }) => {
     const [announcements, setAnnouncements] = React.useState([]);
     const [loading, setLoading] = React.useState(true);
@@ -8,6 +18,9 @@ const Home = ({ user, onNavigate, onLogout, language }) => {
         fetchAnnouncements();
     }, []);
 
+    /**
+     * Fetches announcements from the server.
+     */
     const fetchAnnouncements = async () => {
         try {
             // Since we don't have announcements endpoint yet, we'll create a mock
@@ -18,6 +31,10 @@ const Home = ({ user, onNavigate, onLogout, language }) => {
         }
     };
 
+    /**
+     * Gets a greeting message based on the time of day.
+     * @returns {string} The greeting message.
+     */
     const getGreeting = () => {
         const hour = new Date().getHours();
         if (hour < 12) return t.goodMorning;

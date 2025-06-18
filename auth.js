@@ -7,6 +7,11 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
 const BCRYPT_ROUNDS = 12;
 
 // Generate JWT token
+/**
+ * Generates a JWT token for a user.
+ * @param {object} user - The user object.
+ * @returns {string} The generated JWT token.
+ */
 const generateToken = (user) => {
     const payload = {
         id: user.id,
@@ -19,6 +24,11 @@ const generateToken = (user) => {
 };
 
 // Verify JWT token
+/**
+ * Verifies a JWT token.
+ * @param {string} token - The JWT token to verify.
+ * @returns {object} The decoded token payload.
+ */
 const verifyToken = (token) => {
     try {
         return jwt.verify(token, JWT_SECRET);
@@ -28,6 +38,11 @@ const verifyToken = (token) => {
 };
 
 // Hash password
+/**
+ * Hashes a password using bcrypt.
+ * @param {string} password - The password to hash.
+ * @returns {Promise<string>} The hashed password.
+ */
 const hashPassword = async (password) => {
     try {
         const salt = await bcrypt.genSalt(BCRYPT_ROUNDS);
@@ -38,6 +53,12 @@ const hashPassword = async (password) => {
 };
 
 // Compare password
+/**
+ * Compares a plain password with a hashed password.
+ * @param {string} plainPassword - The plain password.
+ * @param {string} hashedPassword - The hashed password.
+ * @returns {Promise<boolean>} True if the passwords match, false otherwise.
+ */
 const comparePassword = async (plainPassword, hashedPassword) => {
     try {
         return await bcrypt.compare(plainPassword, hashedPassword);
@@ -47,6 +68,12 @@ const comparePassword = async (plainPassword, hashedPassword) => {
 };
 
 // Middleware to authenticate requests
+/**
+ * Middleware to authenticate requests using a JWT token.
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ * @param {function} next - The next middleware function.
+ */
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
@@ -73,6 +100,11 @@ const authenticateToken = (req, res, next) => {
 };
 
 // Middleware to check user role
+/**
+ * Middleware to check if a user has the required role.
+ * @param {string|string[]} roles - The required role or roles.
+ * @returns {function} The middleware function.
+ */
 const requireRole = (roles) => {
     return (req, res, next) => {
         if (!req.user) {
@@ -129,6 +161,11 @@ const requireApproval = (req, res, next) => {
 };
 
 // Register user
+/**
+ * Registers a new user.
+ * @param {object} userData - The user data for registration.
+ * @returns {Promise<object>} The result of the registration process.
+ */
 const register = async (userData) => {
     try {
         const { phone, fullName, password, idPhoto } = userData;
@@ -185,6 +222,11 @@ const register = async (userData) => {
 };
 
 // Login user
+/**
+ * Logs in a user.
+ * @param {object} credentials - The user's login credentials.
+ * @returns {Promise<object>} The result of the login process.
+ */
 const login = async (credentials) => {
     try {
         const { phone, password } = credentials;

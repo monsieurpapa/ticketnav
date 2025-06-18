@@ -1,3 +1,11 @@
+/**
+ * The TicketBooking component allows the user to select a ticket class and review their booking details before proceeding to payment.
+ * @param {object} props - The component's props.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered TicketBooking component.
+ */
 const TicketBooking = ({ onNavigate, onBack, language }) => {
     const [selectedClass, setSelectedClass] = React.useState('');
     const [loading, setLoading] = React.useState(false);
@@ -19,10 +27,17 @@ const TicketBooking = ({ onNavigate, onBack, language }) => {
         setSelectedSchedule(schedule);
     }, []);
 
+    /**
+     * Handles the selection of a ticket class.
+     * @param {string} className - The name of the selected ticket class.
+     */
     const handleClassSelect = (className) => {
         setSelectedClass(className);
     };
 
+    /**
+     * Navigates to the payment view if a ticket class has been selected.
+     */
     const handleContinue = () => {
         if (selectedClass && selectedSchedule) {
             // Store selected class for payment
@@ -31,6 +46,11 @@ const TicketBooking = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Gets the price for a specific ticket class based on the selected schedule.
+     * @param {string} className - The name of the ticket class.
+     * @returns {number} The price of the ticket class.
+     */
     const getPrice = (className) => {
         if (!selectedSchedule) return 0;
         
@@ -46,6 +66,11 @@ const TicketBooking = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Gets the description for a specific ticket class.
+     * @param {string} className - The name of the ticket class.
+     * @returns {string} The description of the ticket class.
+     */
     const getClassDescription = (className) => {
         switch (className) {
             case 'normal':
@@ -59,6 +84,11 @@ const TicketBooking = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Gets an icon for a specific ticket class.
+     * @param {string} className - The name of the ticket class.
+     * @returns {string} The CSS class for the ticket class icon.
+     */
     const getClassIcon = (className) => {
         switch (className) {
             case 'normal':
@@ -72,6 +102,11 @@ const TicketBooking = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Gets a color associated with a ticket class.
+     * @param {string} className - The name of the ticket class.
+     * @returns {string} The CSS color value for the ticket class.
+     */
     const getClassColor = (className) => {
         switch (className) {
             case 'normal':
@@ -85,6 +120,11 @@ const TicketBooking = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Formats a date string into a localized, readable format.
+     * @param {string} dateString - The date string to format.
+     * @returns {string} The formatted date string.
+     */
     const formatDate = (dateString) => {
         return new Date(dateString).toLocaleDateString(language, {
             weekday: 'long',
@@ -94,6 +134,11 @@ const TicketBooking = ({ onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Formats a time string into a localized, readable format.
+     * @param {string} time - The time string to format (e.g., '08:00:00').
+     * @returns {string} The formatted time string (e.g., '08:00 AM').
+     */
     const formatTime = (time) => {
         return new Date(`2000-01-01T${time}`).toLocaleTimeString([], { 
             hour: '2-digit', 

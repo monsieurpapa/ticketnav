@@ -1,3 +1,12 @@
+/**
+ * The Settings component allows the user to manage their account and application settings.
+ * @param {object} props - The component's props.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @param {function} props.onLanguageChange - A function to change the application language.
+ * @returns {JSX.Element} The rendered Settings component.
+ */
 const Settings = ({ onNavigate, onBack, language, onLanguageChange }) => {
     const [currentUser, setCurrentUser] = React.useState(null);
     const [notifications, setNotifications] = React.useState(true);
@@ -12,6 +21,9 @@ const Settings = ({ onNavigate, onBack, language, onLanguageChange }) => {
         loadSettings();
     }, []);
 
+    /**
+     * Fetches the current user's profile information from the server.
+     */
     const fetchUserProfile = async () => {
         try {
             const response = await api.get('/auth/verify');
@@ -23,6 +35,9 @@ const Settings = ({ onNavigate, onBack, language, onLanguageChange }) => {
         }
     };
 
+    /**
+     * Loads user settings from local storage, such as notification preferences.
+     */
     const loadSettings = () => {
         const savedNotifications = localStorage.getItem('notifications');
         if (savedNotifications !== null) {
@@ -30,11 +45,17 @@ const Settings = ({ onNavigate, onBack, language, onLanguageChange }) => {
         }
     };
 
+    /**
+     * Toggles the application language between English and French.
+     */
     const handleLanguageToggle = () => {
         const newLanguage = language === 'en' ? 'fr' : 'en';
         onLanguageChange(newLanguage);
     };
 
+    /**
+     * Toggles notification settings and requests permission if enabled.
+     */
     const handleNotificationToggle = () => {
         const newValue = !notifications;
         setNotifications(newValue);
@@ -45,6 +66,9 @@ const Settings = ({ onNavigate, onBack, language, onLanguageChange }) => {
         }
     };
 
+    /**
+     * Requests permission from the user to show browser notifications.
+     */
     const requestNotificationPermission = async () => {
         if ('Notification' in window) {
             const permission = await Notification.requestPermission();
@@ -57,6 +81,9 @@ const Settings = ({ onNavigate, onBack, language, onLanguageChange }) => {
         }
     };
 
+    /**
+     * Handles user logout by clearing local storage and reloading the application.
+     */
     const handleLogout = () => {
         localStorage.removeItem('token');
         localStorage.removeItem('user');

@@ -1,3 +1,11 @@
+/**
+ * The QRTicket component displays a digital ticket with a QR code for a booking.
+ * @param {object} props - The component's props.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered QRTicket component.
+ */
 const QRTicket = ({ onNavigate, onBack, language }) => {
     const [ticket, setTicket] = React.useState(null);
     const [qrCodeDataUrl, setQrCodeDataUrl] = React.useState('');
@@ -10,6 +18,9 @@ const QRTicket = ({ onNavigate, onBack, language }) => {
         loadTicketData();
     }, []);
 
+    /**
+     * Loads ticket data from session storage, prepares it, and generates a QR code.
+     */
     const loadTicketData = async () => {
         try {
             // Try to get current booking first (from payment success)
@@ -57,6 +68,9 @@ const QRTicket = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Handles the download of the QR code as a PNG image.
+     */
     const handleDownloadQR = () => {
         if (qrCodeDataUrl && ticket) {
             qrCodeUtils.downloadQRCode(
@@ -66,6 +80,9 @@ const QRTicket = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Handles printing the ticket information along with the QR code.
+     */
     const handlePrintTicket = async () => {
         if (qrCodeDataUrl && ticket) {
             try {
@@ -78,11 +95,20 @@ const QRTicket = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Validates the ticket's QR data to check for expiration or prior use.
+     * @returns {object|null} A validation object with status and message, or null if no ticket.
+     */
     const getTicketValidation = () => {
         if (!ticket) return null;
         return qrCodeUtils.validateTicketQR(ticket);
     };
 
+    /**
+     * Formats a date string into a localized, readable format.
+     * @param {string} dateString - The date string to format.
+     * @returns {string} The formatted date string.
+     */
     const formatDate = (dateString) => {
         return new Date(dateString).toLocaleDateString(language, {
             weekday: 'long',
@@ -92,6 +118,11 @@ const QRTicket = ({ onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Formats a time string into a readable format.
+     * @param {string} time - The time string to format.
+     * @returns {string} The formatted time string.
+     */
     const formatTime = (time) => {
         return new Date(`2000-01-01T${time}`).toLocaleTimeString([], { 
             hour: '2-digit', 
@@ -99,6 +130,11 @@ const QRTicket = ({ onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Gets a color based on the ticket's booking status.
+     * @param {string} status - The booking status (e.g., 'booked', 'completed').
+     * @returns {string} The color code for the status.
+     */
     const getStatusColor = (status) => {
         const colors = {
             booked: 'var(--primary-blue)',

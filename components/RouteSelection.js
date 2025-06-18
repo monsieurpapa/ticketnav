@@ -1,3 +1,11 @@
+/**
+ * The RouteSelection component allows the user to select a travel route.
+ * @param {object} props - The component's props.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered RouteSelection component.
+ */
 const RouteSelection = ({ onNavigate, onBack, language }) => {
     const [routes, setRoutes] = React.useState([]);
     const [selectedRoute, setSelectedRoute] = React.useState(null);
@@ -14,6 +22,9 @@ const RouteSelection = ({ onNavigate, onBack, language }) => {
         fetchRoutes();
     }, []);
 
+    /**
+     * Fetches the available routes from the server.
+     */
     const fetchRoutes = async () => {
         try {
             const response = await api.get('/routes');
@@ -30,18 +41,31 @@ const RouteSelection = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Handles the selection of a route and stores it in session storage.
+     * @param {object} route - The selected route object.
+     */
     const handleRouteSelect = (route) => {
         setSelectedRoute(route);
         // Store selected route for next step
         sessionStorage.setItem('selectedRoute', JSON.stringify(route));
     };
 
+    /**
+     * Navigates to the ship selection view if a route has been selected.
+     */
     const handleContinue = () => {
         if (selectedRoute) {
             onNavigate('ships');
         }
     };
 
+    /**
+     * Gets an icon representing the direction of the route.
+     * @param {string} fromLocation - The starting location of the route.
+     * @param {string} toLocation - The destination of the route.
+     * @returns {string} The CSS class for the route icon.
+     */
     const getRouteIcon = (fromLocation, toLocation) => {
         if (fromLocation === 'Goma' && toLocation === 'Bukavu') {
             return 'fas fa-arrow-right';
@@ -51,6 +75,11 @@ const RouteSelection = ({ onNavigate, onBack, language }) => {
         return 'fas fa-route';
     };
 
+    /**
+     * Gets an icon for a specific location.
+     * @param {string} location - The name of the location.
+     * @returns {string} The CSS class for the location icon.
+     */
     const getLocationIcon = (location) => {
         const icons = {
             'Goma': 'fas fa-mountain',
@@ -59,6 +88,11 @@ const RouteSelection = ({ onNavigate, onBack, language }) => {
         return icons[location] || 'fas fa-map-marker-alt';
     };
 
+    /**
+     * Gets estimated information for a route, such as duration, distance, and price.
+     * @param {object} route - The route object.
+     * @returns {object} An object with estimated duration, distance, and price.
+     */
     const getEstimatedInfo = (route) => {
         return {
             duration: route.estimated_duration_hours || 4.5,

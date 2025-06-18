@@ -1,3 +1,11 @@
+/**
+ * The Login component provides a form for users to sign in.
+ * @param {object} props - The component's props.
+ * @param {function} props.onLogin - A function to handle successful login.
+ * @param {function} props.onSwitchToRegister - A function to switch to the registration view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered Login component.
+ */
 const Login = ({ onLogin, onSwitchToRegister, language }) => {
     const [formData, setFormData] = React.useState({
         phone: '',
@@ -10,6 +18,10 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
 
     const t = translations[language];
 
+    /**
+     * Handles the form submission for user login.
+     * @param {object} e - The form submission event.
+     */
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
@@ -41,6 +53,9 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
         }
     };
 
+    /**
+     * Handles the request to resend a verification email.
+     */
     const handleResendVerification = async () => {
         if (!unverifiedEmail) {
             setError(t.pleaseEnterEmail);
@@ -66,6 +81,10 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
         }
     };
 
+    /**
+     * Updates the form data state when the user types in an input field.
+     * @param {object} e - The input change event.
+     */
     const handleChange = (e) => {
         setFormData({
             ...formData,

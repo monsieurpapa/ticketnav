@@ -13,12 +13,14 @@ const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const session = require('express-session');
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 3000;
 
 // Database connection
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+    ssl: process.env.DB_SSL_ENABLED === 'true' 
+        ? { rejectUnauthorized: false } 
+        : false
 });
 
 // Middleware
@@ -135,18 +137,34 @@ passport.deserializeUser(async (id, done) => {
     }
 });
 
-// Email configuration (for production use)
-const createEmailTransporter = () => {
-    // In production, configure with actual email service credentials
-    return nodemailer.createTransport({
-        host: 'smtp.gmail.com',
-        port: 587,
-        secure: false,
-        auth: {
-            user: process.env.EMAIL_USER,
-            pass: process.env.EMAIL_PASS
-        }
-    });
+// Email configuration
+const createEmailTransporter = async () => {
+    if (process.env.NODE_ENV === 'production') {
+        // In production, use real credentials
+        return nodemailer.createTransport({
+            host: process.env.EMAIL_HOST,
+            port: process.env.EMAIL_PORT,
+            secure: true,
+            auth: {
+                user: process.env.EMAIL_USER,
+                pass: process.env.EMAIL_PASS
+            }
+        });
+    } else {
+        // In development, use Ethereal to create a test account
+        const testAccount = await nodemailer.createTestAccount();
+        console.log(' ethereal user: %s', testAccount.user);
+        console.log(' ethereal password: %s', testAccount.pass);
+        return nodemailer.createTransport({
+            host: 'smtp.ethereal.email',
+            port: 587,
+            secure: false, // true for 465, false for other ports
+            auth: {
+                user: testAccount.user, // generated ethereal user
+                pass: testAccount.pass, // generated ethereal password
+            },
+        });
+    }
 };
 
 // Generate verification token
@@ -184,23 +202,31 @@ const notifyAdminsOfRegistration = async (user, registrationType = 'Email') => {
 
 // Send verification email
 const sendVerificationEmail = async (email, token, fullName) => {
-    const verificationUrl = `${process.env.BASE_URL || 'http://localhost:5000'}/api/auth/verify-email?token=${token}`;
+    const verificationUrl = `${process.env.BASE_URL || 'http://localhost:3000'}/api/auth/verify-email?token=${token}`;
     
-    // For demo purposes, log the verification details instead of sending actual email
-    console.log('\n=== EMAIL VERIFICATION ===');
-    console.log(`To: ${email}`);
-    console.log(`Name: ${fullName}`);
-    console.log(`Verification URL: ${verificationUrl}`);
-    console.log('========================\n');
-
-    // Simulate email sending success for demo
-    // In production, replace this with actual email service
     try {
-        // This would be the actual email sending code:
-        // const transporter = createEmailTransporter();
-        // await transporter.sendMail(mailOptions);
-        
-        // For demo, always return true to simulate successful email sending
+        const transporter = await createEmailTransporter();
+
+        const mailOptions = {
+            from: '"TicketNavigator" <no-reply@ticketnavigator.com>',
+            to: email,
+            subject: 'Verify Your Email Address',
+            html: `
+                <p>Hello ${fullName},</p>
+                <p>Thank you for registering. Please click the link below to verify your email address:</p>
+                <a href="${verificationUrl}">${verificationUrl}</a>
+                <p>This link will expire in 1 hour.</p>
+            `,
+        };
+
+        const info = await transporter.sendMail(mailOptions);
+
+        if (process.env.NODE_ENV !== 'production') {
+            console.log('Message sent: %s', info.messageId);
+            // Log the URL to preview the email in the Ethereal web interface
+            console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
+        }
+
         return true;
     } catch (error) {
         console.error('Email sending error:', error);
@@ -209,6 +235,12 @@ const sendVerificationEmail = async (email, token, fullName) => {
 };
 
 // Auth middleware
+/**
+ * Middleware to authenticate the JWT token.
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ * @param {function} next - The next middleware function.
+ */
 const authenticateToken = (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
@@ -226,7 +258,23 @@ const authenticateToken = (req, res, next) => {
     });
 };
 
+/**
+ * Middleware to authorize admin and super_admin roles.
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ * @param {function} next - The next middleware function.
+ */
+const authorizeAdmin = (req, res, next) => {
+    if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+        return res.status(403).json({ success: false, message: 'Admin access required' });
+    }
+    next();
+};
+
 // Initialize database tables
+/**
+ * Initializes the database by creating tables if they don't exist and seeding default data.
+ */
 const initializeDatabase = async () => {
     try {
         // Users table
@@ -392,6 +440,11 @@ const initializeDatabase = async () => {
 };
 
 // Auth routes
+/**
+ * Route to handle user registration.
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
 app.post('/api/auth/register', upload.single('idPhoto'), async (req, res) => {
     try {
         const { phone, email, fullName, password } = req.body;
@@ -454,6 +507,11 @@ app.post('/api/auth/register', upload.single('idPhoto'), async (req, res) => {
     }
 });
 
+/**
+ * Route to handle user login.
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
 app.post('/api/auth/login', async (req, res) => {
     try {
         const { phone, password } = req.body;
@@ -506,6 +564,11 @@ app.post('/api/auth/login', async (req, res) => {
     }
 });
 
+/**
+ * Route to verify the user's token and get user data.
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
 app.get('/api/auth/verify', authenticateToken, async (req, res) => {
     try {
         const result = await pool.query(
@@ -556,10 +619,10 @@ app.get('/api/auth/verify-email', async (req, res) => {
             return res.status(400).json({ success: false, message: 'Verification token has expired' });
         }
 
-        // Update user as verified
+        // Update user to verified and approved
         await pool.query(`
             UPDATE users 
-            SET email_verified = true, verification_token = NULL, verification_token_expires = NULL 
+            SET email_verified = true, status = 'approved', verification_token = NULL, verification_token_expires = NULL 
             WHERE id = $1
         `, [user.id]);
 
@@ -648,6 +711,11 @@ app.post('/api/auth/resend-verification', async (req, res) => {
 });
 
 // Companies routes
+/**
+ * Route to get the list of companies.
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
 app.get('/api/companies', authenticateToken, async (req, res) => {
     try {
         const result = await pool.query('SELECT * FROM companies ORDER BY name');
@@ -728,6 +796,11 @@ app.get('/api/schedules', authenticateToken, async (req, res) => {
 });
 
 // Bookings routes
+/**
+ * Route to create a new booking.
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
 app.post('/api/bookings', authenticateToken, async (req, res) => {
     try {
         const { scheduleId, ticketClass, paymentMethod } = req.body;
@@ -1023,8 +1096,90 @@ app.post('/api/super-admin/schedules', authenticateToken, async (req, res) => {
     }
 });
 
+// --- User Management Routes (Admin Only) ---
+
+// Get all users
+app.get('/api/admin/users', authenticateToken, authorizeAdmin, async (req, res) => {
+    try {
+        const result = await pool.query('SELECT id, full_name, email, phone, role, status FROM users ORDER BY created_at DESC');
+        res.json({ success: true, users: result.rows });
+    } catch (error) {
+        console.error('Error fetching users:', error);
+        res.status(500).json({ success: false, message: 'Failed to fetch users' });
+    }
+});
+
+// Update a user
+app.put('/api/admin/users/:id', authenticateToken, authorizeAdmin, async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { fullName, email, phone, role, status } = req.body;
+
+        // Fetch the user to check their current role
+        const userToUpdate = await pool.query('SELECT role FROM users WHERE id = $1', [id]);
+        if (userToUpdate.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+
+        // Prevent a super_admin from being demoted by an admin
+        if (userToUpdate.rows[0].role === 'super_admin' && req.user.role !== 'super_admin') {
+            return res.status(403).json({ success: false, message: 'Only a Super Admin can modify another Super Admin.' });
+        }
+
+        const result = await pool.query(`
+            UPDATE users
+            SET full_name = $1, email = $2, phone = $3, role = $4, status = $5
+            WHERE id = $6
+            RETURNING id, full_name, email, phone, role, status
+        `, [fullName, email, phone, role, status, id]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+
+        res.json({ success: true, user: result.rows[0] });
+    } catch (error) {
+        console.error('Error updating user:', error);
+        res.status(500).json({ success: false, message: 'Failed to update user' });
+    }
+});
+
+// Delete a user
+app.delete('/api/admin/users/:id', authenticateToken, authorizeAdmin, async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        // Fetch the user to check their role before deleting
+        const userToDelete = await pool.query('SELECT role FROM users WHERE id = $1', [id]);
+        if (userToDelete.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'User not found' });
+        }
+
+        // Prevent a super_admin from being deleted
+        if (userToDelete.rows[0].role === 'super_admin') {
+            return res.status(400).json({ success: false, message: 'Cannot delete a Super Admin account.' });
+        }
+
+        await pool.query('DELETE FROM users WHERE id = $1', [id]);
+        res.json({ success: true, message: 'User deleted successfully' });
+    } catch (error) {
+        console.error('Error deleting user:', error);
+        // Handle foreign key constraints, e.g., if user has bookings
+        if (error.code === '23503') {
+            return res.status(400).json({ success: false, message: 'Cannot delete user because they have existing bookings. Consider deactivating the account instead.' });
+        }
+        res.status(500).json({ success: false, message: 'Failed to delete user' });
+    }
+});
+
+
 // Serve uploaded files
 app.use('/uploads', express.static('uploads'));
+
+// Catch-all for client-side routing, must be last
+app.get('*', (req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
+});
 
 // Start server
 app.listen(PORT, '0.0.0.0', async () => {

@@ -1,3 +1,11 @@
+/**
+ * The Payment component handles the payment process for a selected ticket.
+ * @param {object} props - The component's props.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered Payment component.
+ */
 const Payment = ({ onNavigate, onBack, language }) => {
     const [selectedPaymentMethod, setSelectedPaymentMethod] = React.useState('');
     const [paymentNumber, setPaymentNumber] = React.useState('');
@@ -24,6 +32,12 @@ const Payment = ({ onNavigate, onBack, language }) => {
         });
     }, []);
 
+    /**
+     * Gets the price for a ticket based on its class and schedule.
+     * @param {string} className - The class of the ticket (e.g., 'normal', 'vip').
+     * @param {object} schedule - The schedule object containing price information.
+     * @returns {number} The price of the ticket.
+     */
     const getPrice = (className, schedule) => {
         if (!schedule) return 0;
         
@@ -63,21 +77,37 @@ const Payment = ({ onNavigate, onBack, language }) => {
         }
     ];
 
+    /**
+     * Handles the selection of a payment method.
+     * @param {string} method - The ID of the selected payment method.
+     */
     const handlePaymentMethodSelect = (method) => {
         setSelectedPaymentMethod(method);
         setError('');
     };
 
+    /**
+     * Updates the state with the payment phone number entered by the user.
+     * @param {object} e - The input change event.
+     */
     const handlePaymentNumberChange = (e) => {
         setPaymentNumber(e.target.value);
     };
 
+    /**
+     * Validates a phone number to ensure it matches the expected format.
+     * @param {string} number - The phone number to validate.
+     * @returns {boolean} True if the phone number is valid, false otherwise.
+     */
     const validatePaymentNumber = (number) => {
         // Basic validation for Congo phone numbers
         const phoneRegex = /^(\+243|0)[0-9]{9}$/;
         return phoneRegex.test(number.replace(/[\s\-()]/g, ''));
     };
 
+    /**
+     * Handles the final payment submission by creating a booking and processing the payment.
+     */
     const handlePayment = async () => {
         if (!selectedPaymentMethod) {
             setError(t.selectPaymentMethod);
@@ -142,6 +172,11 @@ const Payment = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Formats a date string into a localized, readable format.
+     * @param {string} dateString - The date string to format.
+     * @returns {string} The formatted date string.
+     */
     const formatDate = (dateString) => {
         return new Date(dateString).toLocaleDateString(language, {
             weekday: 'long',
@@ -151,6 +186,11 @@ const Payment = ({ onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Formats a time string into a readable format.
+     * @param {string} time - The time string to format.
+     * @returns {string} The formatted time string.
+     */
     const formatTime = (time) => {
         return new Date(`2000-01-01T${time}`).toLocaleTimeString([], { 
             hour: '2-digit', 

@@ -1,12 +1,37 @@
 const { useState, useEffect } = React;
 
+/**
+ * The main component of the TicketNavigator application.
+ * Manages user authentication, view navigation, and language settings.
+ * @returns {JSX.Element} The rendered App component.
+ */
+
 const App = () => {
+        /**
+     * The currently logged-in user.
+     * @type {object|null}
+     */
     const [currentUser, setCurrentUser] = useState(null);
+        /**
+     * The current view being displayed to the user.
+     * @type {string}
+     */
     const [currentView, setCurrentView] = useState('login');
+        /**
+     * The selected language for the application.
+     * @type {string}
+     */
     const [language, setLanguage] = useState('en');
+        /**
+     * Indicates whether the application is in a loading state.
+     * @type {boolean}
+     */
     const [loading, setLoading] = useState(true);
 
     // Check for existing session on app load
+    /**
+     * Checks for an existing session and loads the user's language preference when the app loads.
+     */
     useEffect(() => {
         const checkSession = async () => {
             try {
@@ -34,22 +59,37 @@ const App = () => {
         checkSession();
     }, []);
 
+    /**
+     * Handles the user login process.
+     * @param {object} user - The user object.
+     */
     const handleLogin = (user) => {
         setCurrentUser(user);
         setCurrentView('home');
     };
 
+    /**
+     * Handles the user logout process.
+     */
     const handleLogout = () => {
         localStorage.removeItem('token');
         setCurrentUser(null);
         setCurrentView('login');
     };
 
+    /**
+     * Handles the language change event.
+     * @param {string} newLanguage - The new language to set.
+     */
     const handleLanguageChange = (newLanguage) => {
         setLanguage(newLanguage);
         localStorage.setItem('language', newLanguage);
     };
 
+    /**
+     * Renders the current view based on the application's state.
+     * @returns {JSX.Element} The JSX element for the current view.
+     */
     const renderCurrentView = () => {
         if (loading) {
             return (

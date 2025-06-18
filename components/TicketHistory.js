@@ -1,3 +1,11 @@
+/**
+ * The TicketHistory component displays a list of the user's past and upcoming tickets.
+ * @param {object} props - The component's props.
+ * @param {function} props.onNavigate - A function to navigate to other views.
+ * @param {function} props.onBack - A function to navigate back to the previous view.
+ * @param {string} props.language - The current language of the application.
+ * @returns {JSX.Element} The rendered TicketHistory component.
+ */
 const TicketHistory = ({ onNavigate, onBack, language }) => {
     const [tickets, setTickets] = React.useState([]);
     const [filteredTickets, setFilteredTickets] = React.useState([]);
@@ -16,6 +24,9 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
         filterTickets();
     }, [tickets, activeFilter, searchTerm]);
 
+    /**
+     * Fetches the user's ticket history from the server.
+     */
     const fetchTickets = async () => {
         try {
             const response = await api.get('/bookings');
@@ -32,6 +43,9 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
         }
     };
 
+    /**
+     * Filters and sorts the tickets based on the active filter and search term.
+     */
     const filterTickets = () => {
         let filtered = tickets;
 
@@ -57,16 +71,29 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
         setFilteredTickets(filtered);
     };
 
+    /**
+     * Updates the active filter for the ticket list.
+     * @param {string} filter - The new filter to apply (e.g., 'all', 'booked').
+     */
     const handleFilterChange = (filter) => {
         setActiveFilter(filter);
     };
 
+    /**
+     * Handles the selection of a ticket and navigates to the QR ticket view.
+     * @param {object} ticket - The selected ticket object.
+     */
     const handleTicketSelect = (ticket) => {
         // Store ticket for QR view
         sessionStorage.setItem('selectedTicket', JSON.stringify(ticket));
         onNavigate('qr-ticket');
     };
 
+    /**
+     * Gets a color associated with a booking status.
+     * @param {string} status - The booking status (e.g., 'booked', 'completed').
+     * @returns {string} The CSS color value for the status.
+     */
     const getStatusColor = (status) => {
         const colors = {
             booked: 'var(--primary-blue)',
@@ -77,6 +104,11 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
         return colors[status] || 'var(--gray)';
     };
 
+    /**
+     * Gets an icon for a given booking status.
+     * @param {string} status - The booking status.
+     * @returns {string} The CSS class for the status icon.
+     */
     const getStatusIcon = (status) => {
         const icons = {
             booked: 'fas fa-clock',
@@ -87,6 +119,11 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
         return icons[status] || 'fas fa-question-circle';
     };
 
+    /**
+     * Formats a date string into a localized, readable format.
+     * @param {string} dateString - The date string to format.
+     * @returns {string} The formatted date string.
+     */
     const formatDate = (dateString) => {
         return new Date(dateString).toLocaleDateString(language, {
             year: 'numeric',
@@ -95,6 +132,11 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Formats a time string into a localized, readable format.
+     * @param {string} time - The time string to format (e.g., '08:00:00').
+     * @returns {string} The formatted time string (e.g., '08:00 AM').
+     */
     const formatTime = (time) => {
         return new Date(`2000-01-01T${time}`).toLocaleTimeString([], { 
             hour: '2-digit', 
@@ -102,6 +144,12 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
         });
     };
 
+    /**
+     * Checks if a ticket's departure time is in the future.
+     * @param {string} departureDate - The departure date of the ticket.
+     * @param {string} departureTime - The departure time of the ticket.
+     * @returns {boolean} True if the ticket is for an upcoming trip, false otherwise.
+     */
     const isUpcoming = (departureDate, departureTime) => {
         const now = new Date();
         const departure = new Date(`${departureDate}T${departureTime}`);
