@@ -7,11 +7,6 @@
  * @param {string} props.language - The current language of the application.
  * @returns {JSX.Element} The rendered AdminDashboard component.
  */
-import React from 'react';
-import api from '../utils/api';
-import translations from '../utils/translations';
-
-
 const AdminDashboard = ({ user, onNavigate, onBack, language }) => {
     const [activeTab, setActiveTab] = React.useState('pending');
     const [users, setUsers] = React.useState([]);

@@ -6,7 +6,7 @@
  * @param {string} props.language - The current language of the application.
  * @returns {JSX.Element} The rendered Login component.
  */
-const Login = ({ onLogin, onSwitchToRegister, language }) => {
+const Login = ({ onLogin, onSwitchToRegister, onSwitchToForgotPassword, oauthMessage, language }) => {
     const [formData, setFormData] = React.useState({
         phone: '',
         password: ''
@@ -17,6 +17,12 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
     const [unverifiedEmail, setUnverifiedEmail] = React.useState('');
 
     const t = translations[language];
+
+    React.useEffect(() => {
+        if (oauthMessage) {
+            setError(oauthMessage);
+        }
+    }, [oauthMessage]);
 
     /**
      * Handles the form submission for user login.
@@ -29,7 +35,7 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
 
         try {
             const response = await api.post('/auth/login', formData);
-            
+
             if (response.data.success) {
                 localStorage.setItem('token', response.data.token);
                 onLogin(response.data.user);
@@ -40,7 +46,7 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
             console.error('Login error:', error);
             const errorMessage = error.response?.data?.message || t.loginFailed;
             setError(errorMessage);
-            
+
             // Check if the error is related to email verification
             if (errorMessage.includes('verify your email') || errorMessage.includes('vérifier votre adresse e-mail')) {
                 setShowResendVerification(true);
@@ -65,7 +71,7 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
         setLoading(true);
         try {
             const response = await api.post('/auth/resend-verification', { email: unverifiedEmail });
-            
+
             if (response.data.success) {
                 setError('');
                 setShowResendVerification(false);
@@ -152,6 +158,16 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
                                         </label>
                                     </div>
 
+                                    <div className="text-end mb-3">
+                                        <button
+                                            type="button"
+                                            className="btn btn-link text-decoration-none p-0"
+                                            onClick={() => onSwitchToForgotPassword && onSwitchToForgotPassword()}
+                                        >
+                                            {t.forgotPassword || "Forgot Password?"}
+                                        </button>
+                                    </div>
+
                                     <button
                                         type="submit"
                                         className="btn btn-nautical w-100 mb-3"
@@ -172,6 +188,20 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
                                         )}
                                     </button>
                                 </form>
+
+                                {/* Google OAuth */}
+                                <div className="d-flex align-items-center my-3">
+                                    <hr className="flex-grow-1" />
+                                    <span className="px-2 text-muted small">{t.orContinueWith || 'or'}</span>
+                                    <hr className="flex-grow-1" />
+                                </div>
+                                <a
+                                    href="/api/auth/google"
+                                    className="btn btn-outline-secondary w-100 mb-3"
+                                >
+                                    <i className="fab fa-google me-2"></i>
+                                    {t.signInWithGoogle || 'Sign in with Google'}
+                                </a>
 
                                 {/* Email Verification Section */}
                                 {showResendVerification && (

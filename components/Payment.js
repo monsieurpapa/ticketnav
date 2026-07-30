@@ -13,6 +13,7 @@ const Payment = ({ onNavigate, onBack, language }) => {
     const [error, setError] = React.useState('');
     const [success, setSuccess] = React.useState('');
     const [bookingData, setBookingData] = React.useState(null);
+    const [waitingForApproval, setWaitingForApproval] = React.useState(false);
 
     const t = translations[language];
 
@@ -66,14 +67,16 @@ const Payment = ({ onNavigate, onBack, language }) => {
             name: 'M-pesa',
             icon: 'fas fa-money-bill-wave',
             color: '#00A651',
-            instructions: t.mpesaInstructions
+            instructions: t.mpesaInstructions,
+            demo: true
         },
         {
             id: 'orange',
             name: 'Orange Money',
             icon: 'fas fa-credit-card',
             color: '#FF7900',
-            instructions: t.orangeInstructions
+            instructions: t.orangeInstructions,
+            demo: true
         }
     ];
 
@@ -132,8 +135,57 @@ const Payment = ({ onNavigate, onBack, language }) => {
         setLoading(true);
         setError('');
 
+        const finalizeSuccess = (booking, schedule) => {
+            setSuccess(t.bookingConfirmed);
+            sessionStorage.setItem('currentBooking', JSON.stringify({ ...booking, schedule }));
+            sessionStorage.removeItem('selectedCompany');
+            sessionStorage.removeItem('selectedRoute');
+            sessionStorage.removeItem('selectedSchedule');
+            sessionStorage.removeItem('selectedClass');
+            setTimeout(() => onNavigate('qr-ticket'), 1500);
+        };
+
+        // Airtel payments are asynchronous -- the customer approves a prompt on their
+        // phone, so we poll our own backend (which itself checks with Airtel) rather
+        // than treating the booking API call's return as the payment outcome.
+        const pollPaymentStatus = async (bookingId, schedule, booking, attempt = 0) => {
+            const maxAttempts = 20; // ~60s at 3s intervals
+
+            try {
+                const statusResponse = await api.get(`/bookings/${bookingId}/payment-status`);
+                const paymentStatus = statusResponse.data.paymentStatus;
+
+                if (paymentStatus === 'completed') {
+                    setWaitingForApproval(false);
+                    setLoading(false);
+                    finalizeSuccess({ ...booking, payment_status: 'completed' }, schedule);
+                    return;
+                }
+
+                if (paymentStatus === 'failed') {
+                    setWaitingForApproval(false);
+                    setLoading(false);
+                    setError('Payment was not approved. Please try again.');
+                    return;
+                }
+
+                if (attempt >= maxAttempts) {
+                    setWaitingForApproval(false);
+                    setLoading(false);
+                    setError("Still waiting for your approval. Check My Tickets shortly — it'll confirm automatically once approved.");
+                    return;
+                }
+
+                setTimeout(() => pollPaymentStatus(bookingId, schedule, booking, attempt + 1), 3000);
+            } catch (err) {
+                console.error('Payment status poll error:', err);
+                setWaitingForApproval(false);
+                setLoading(false);
+                setError('Could not confirm payment status. Please check My Tickets.');
+            }
+        };
+
         try {
-            // Create booking
             const bookingPayload = {
                 scheduleId: bookingData.schedule.id,
                 ticketClass: bookingData.ticketClass,
@@ -141,34 +193,25 @@ const Payment = ({ onNavigate, onBack, language }) => {
             };
 
             const response = await api.post('/bookings', bookingPayload);
-            
+
             if (response.data.success) {
-                setSuccess(t.bookingConfirmed);
-                
-                // Store booking info for QR ticket
-                sessionStorage.setItem('currentBooking', JSON.stringify({
-                    ...response.data.booking,
-                    schedule: response.data.schedule
-                }));
-                
-                // Clear booking session data
-                sessionStorage.removeItem('selectedCompany');
-                sessionStorage.removeItem('selectedRoute');
-                sessionStorage.removeItem('selectedSchedule');
-                sessionStorage.removeItem('selectedClass');
-                
-                // Navigate to QR ticket after delay
-                setTimeout(() => {
-                    onNavigate('qr-ticket');
-                }, 2000);
+                const { booking, schedule } = response.data;
+
+                if (booking.payment_status === 'processing') {
+                    setWaitingForApproval(true);
+                    pollPaymentStatus(booking.id, schedule, booking);
+                } else {
+                    setLoading(false);
+                    finalizeSuccess(booking, schedule);
+                }
             } else {
+                setLoading(false);
                 setError(response.data.message || t.paymentFailed);
             }
         } catch (error) {
             console.error('Payment error:', error);
-            setError(error.response?.data?.message || t.paymentFailed);
-        } finally {
             setLoading(false);
+            setError(error.response?.data?.message || t.paymentFailed);
         }
     };
 
@@ -319,8 +362,15 @@ const Payment = ({ onNavigate, onBack, language }) => {
                                                 <i className={method.icon}></i>
                                             </div>
                                             <div className="flex-grow-1">
-                                                <div className="fw-bold">{method.name}</div>
-                                                <small className="text-muted">Mobile money payment</small>
+                                                <div className="fw-bold">
+                                                    {method.name}
+                                                    {method.demo && (
+                                                        <span className="badge bg-secondary ms-2" style={{ fontSize: '0.65rem' }}>DEMO</span>
+                                                    )}
+                                                </div>
+                                                <small className="text-muted">
+                                                    {method.demo ? 'Simulated -- no real charge' : 'Mobile money payment'}
+                                                </small>
                                             </div>
                                             {isSelected && (
                                                 <i className="fas fa-check-circle" style={{ color: method.color }}></i>
@@ -368,10 +418,20 @@ const Payment = ({ onNavigate, onBack, language }) => {
                     </div>
                 )}
 
+                {/* Waiting for phone approval (Airtel only) */}
+                {waitingForApproval && (
+                    <div className="alert alert-info text-center">
+                        <div className="spinner-border spinner-border-sm me-2" role="status">
+                            <span className="visually-hidden">Waiting...</span>
+                        </div>
+                        Check your phone and approve the Airtel Money payment request.
+                    </div>
+                )}
+
                 {/* Pay Button */}
                 {selectedPaymentMethod && paymentNumber && (
                     <div className="text-center">
-                        <button 
+                        <button
                             className="btn btn-nautical btn-lg px-5"
                             onClick={handlePayment}
                             disabled={loading}
@@ -381,7 +441,7 @@ const Payment = ({ onNavigate, onBack, language }) => {
                                     <div className="spinner-border spinner-border-sm me-2" role="status">
                                         <span className="visually-hidden">Loading...</span>
                                     </div>
-                                    {t.processing}
+                                    {waitingForApproval ? 'Waiting for approval...' : t.processing}
                                 </>
                             ) : (
                                 <>
