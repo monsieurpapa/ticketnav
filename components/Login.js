@@ -6,7 +6,7 @@
  * @param {string} props.language - The current language of the application.
  * @returns {JSX.Element} The rendered Login component.
  */
-const Login = ({ onLogin, onSwitchToRegister, language }) => {
+const Login = ({ onLogin, onSwitchToRegister, onSwitchToForgotPassword, language }) => {
     const [formData, setFormData] = React.useState({
         phone: '',
         password: ''
@@ -29,7 +29,7 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
 
         try {
             const response = await api.post('/auth/login', formData);
-            
+
             if (response.data.success) {
                 localStorage.setItem('token', response.data.token);
                 onLogin(response.data.user);
@@ -40,7 +40,7 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
             console.error('Login error:', error);
             const errorMessage = error.response?.data?.message || t.loginFailed;
             setError(errorMessage);
-            
+
             // Check if the error is related to email verification
             if (errorMessage.includes('verify your email') || errorMessage.includes('vérifier votre adresse e-mail')) {
                 setShowResendVerification(true);
@@ -65,7 +65,7 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
         setLoading(true);
         try {
             const response = await api.post('/auth/resend-verification', { email: unverifiedEmail });
-            
+
             if (response.data.success) {
                 setError('');
                 setShowResendVerification(false);
@@ -150,6 +150,16 @@ const Login = ({ onLogin, onSwitchToRegister, language }) => {
                                             <i className="fas fa-lock me-2"></i>
                                             {t.password}
                                         </label>
+                                    </div>
+
+                                    <div className="text-end mb-3">
+                                        <button
+                                            type="button"
+                                            className="btn btn-link text-decoration-none p-0"
+                                            onClick={() => onSwitchToForgotPassword && onSwitchToForgotPassword()}
+                                        >
+                                            {t.forgotPassword || "Forgot Password?"}
+                                        </button>
                                     </div>
 
                                     <button
