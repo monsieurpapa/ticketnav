@@ -211,13 +211,15 @@ const ShipSelection = ({ onNavigate, onBack, language }) => {
                     <div className="row">
                         {schedules.map((schedule, index) => {
                             const isSelected = selectedSchedule?.id === schedule.id;
-                            
+                            const seatsLeft = schedule.available_seats ?? schedule.capacity ?? 0;
+                            const isFull = seatsLeft <= 0;
+
                             return (
                                 <div key={schedule.id} className="col-lg-6 mb-4">
-                                    <div 
-                                        className={`ship-card h-100 ${isSelected ? 'border-primary' : ''}`}
-                                        onClick={() => handleScheduleSelect(schedule)}
-                                        style={{ cursor: 'pointer' }}
+                                    <div
+                                        className={`ship-card h-100 ${isSelected ? 'border-primary' : ''} ${isFull ? 'opacity-50' : ''}`}
+                                        onClick={() => !isFull && handleScheduleSelect(schedule)}
+                                        style={{ cursor: isFull ? 'not-allowed' : 'pointer' }}
                                     >
                                         {/* Ship Header */}
                                         <div className="d-flex align-items-center mb-3">
@@ -263,12 +265,12 @@ const ShipSelection = ({ onNavigate, onBack, language }) => {
                                         <div className="row mb-3">
                                             <div className="col-6">
                                                 <div className="small text-muted">{t.capacity}</div>
-                                                <div className="fw-bold">150 {t.passengers}</div>
+                                                <div className="fw-bold">{schedule.capacity || 150} {t.passengers}</div>
                                             </div>
                                             <div className="col-6">
                                                 <div className="small text-muted">{t.availableSeats}</div>
-                                                <div className="fw-bold text-success">
-                                                    {schedule.available_seats || 120}
+                                                <div className={`fw-bold ${isFull ? 'text-danger' : 'text-success'}`}>
+                                                    {isFull ? (t.soldOut || 'Sold Out') : seatsLeft}
                                                 </div>
                                             </div>
                                         </div>

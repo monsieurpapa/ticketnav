@@ -192,9 +192,32 @@ const notifyAdminsOfRegistration = async (user, registrationType = 'Email') => {
         console.log(`Admin Review Required: YES`);
         console.log('========================\n');
 
-        // In production, send actual email notifications to admins
-        for (const admin of admins.rows) {
-            console.log(`Would notify admin: ${admin.email}`);
+        if (admins.rows.length === 0) {
+            return true;
+        }
+
+        const transporter = await createEmailTransporter();
+        const mailOptions = {
+            from: '"TicketNavigator" <no-reply@ticketnavigator.com>',
+            to: admins.rows.map(admin => admin.email).join(','),
+            subject: `New Registration Pending Approval: ${user.full_name}`,
+            html: `
+                <p>A new user has registered and is awaiting approval.</p>
+                <ul>
+                    <li><strong>Name:</strong> ${user.full_name}</li>
+                    <li><strong>Email:</strong> ${user.email}</li>
+                    <li><strong>Phone:</strong> ${user.phone}</li>
+                    <li><strong>Registration Type:</strong> ${registrationType}</li>
+                </ul>
+                <p>Log in to the Admin Panel to review this registration.</p>
+            `,
+        };
+
+        const info = await transporter.sendMail(mailOptions);
+
+        if (process.env.NODE_ENV !== 'production') {
+            console.log('Admin notification sent: %s', info.messageId);
+            console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
         }
 
         return true;
@@ -391,13 +414,15 @@ const initializeDatabase = async () => {
                 verification_token_expires TIMESTAMP,
                 reset_token VARCHAR(255),
                 reset_token_expires TIMESTAMP,
+                google_id VARCHAR(255),
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         `);
 
-        // Migrate existing installs that predate the reset-token columns
+        // Migrate existing installs that predate the reset-token/google_id columns
         await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token VARCHAR(255)`);
         await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_token_expires TIMESTAMP`);
+        await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id VARCHAR(255)`);
 
         // Companies table
         await pool.query(`
@@ -442,8 +467,17 @@ const initializeDatabase = async () => {
                 price_normal DECIMAL(10,2) DEFAULT 0,
                 price_middle DECIMAL(10,2) DEFAULT 0,
                 price_vip DECIMAL(10,2) DEFAULT 0,
+                available_seats INTEGER,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
+        `);
+
+        // Migrate existing installs: add available_seats and backfill from ship capacity
+        await pool.query(`ALTER TABLE schedules ADD COLUMN IF NOT EXISTS available_seats INTEGER`);
+        await pool.query(`
+            UPDATE schedules s SET available_seats = sh.capacity
+            FROM ships sh
+            WHERE s.ship_id = sh.id AND s.available_seats IS NULL
         `);
 
         // Bookings table
@@ -515,10 +549,10 @@ const initializeDatabase = async () => {
 
                 // Morning schedules
                 await pool.query(`
-                    INSERT INTO schedules (ship_id, route_id, departure_time, departure_date, arrival_time, price_normal, price_middle, price_vip) VALUES 
-                    ($1, $2, '06:00', $3, '10:00', 25, 40, 60),
-                    ($4, $5, '08:00', $6, '12:00', 25, 40, 60),
-                    ($7, $8, '10:00', $9, '14:00', 25, 40, 60)
+                    INSERT INTO schedules (ship_id, route_id, departure_time, departure_date, arrival_time, price_normal, price_middle, price_vip, available_seats) VALUES
+                    ($1, $2, '06:00', $3, '10:00', 25, 40, 60, 150),
+                    ($4, $5, '08:00', $6, '12:00', 25, 40, 60, 150),
+                    ($7, $8, '10:00', $9, '14:00', 25, 40, 60, 150)
                 `, [
                     ships.rows[0].id, routes.rows[0].id, tomorrowStr,
                     ships.rows[1] ? ships.rows[1].id : ships.rows[0].id, routes.rows[1] ? routes.rows[1].id : routes.rows[0].id, tomorrowStr,
@@ -667,6 +701,30 @@ app.post('/api/auth/login', async (req, res) => {
         res.status(500).json({ success: false, message: 'Login failed' });
     }
 });
+
+// Google OAuth: kick off the redirect handshake
+app.get('/api/auth/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
+
+// Google OAuth: handle the redirect back from Google
+app.get('/api/auth/google/callback',
+    passport.authenticate('google', { session: false, failureRedirect: '/?oauthError=oauth_failed' }),
+    (req, res) => {
+        const user = req.user;
+
+        // Mirror the same approval gate regular login enforces
+        if (user.role === 'user' && user.status !== 'approved') {
+            return res.redirect('/?oauthError=pending_approval');
+        }
+
+        const token = jwt.sign(
+            { id: user.id, phone: user.phone, role: user.role },
+            JWT_SECRET,
+            { expiresIn: '24h' }
+        );
+
+        res.redirect(`/?token=${token}`);
+    }
+);
 
 /**
  * Route to verify the user's token and get user data.
@@ -1022,7 +1080,7 @@ app.get('/api/schedules', authenticateToken, async (req, res) => {
     try {
         const { shipId, routeId, date } = req.query;
         let query = `
-            SELECT s.*, sh.name as ship_name, r.from_location, r.to_location, c.name as company_name
+            SELECT s.*, sh.name as ship_name, sh.capacity, r.from_location, r.to_location, c.name as company_name
             FROM schedules s
             JOIN ships sh ON s.ship_id = sh.id
             JOIN routes r ON s.route_id = r.id
@@ -1067,12 +1125,15 @@ app.get('/api/schedules', authenticateToken, async (req, res) => {
  * @param {object} res - The response object.
  */
 app.post('/api/bookings', authenticateToken, async (req, res) => {
+    const client = await pool.connect();
     try {
         const { scheduleId, ticketClass, paymentMethod } = req.body;
         const userId = req.user.id;
 
+        await client.query('BEGIN');
+
         // Get schedule details and price
-        const scheduleResult = await pool.query(`
+        const scheduleResult = await client.query(`
             SELECT s.*, sh.name as ship_name, r.from_location, r.to_location, c.name as company_name
             FROM schedules s
             JOIN ships sh ON s.ship_id = sh.id
@@ -1082,12 +1143,13 @@ app.post('/api/bookings', authenticateToken, async (req, res) => {
         `, [scheduleId]);
 
         if (scheduleResult.rows.length === 0) {
+            await client.query('ROLLBACK');
             return res.status(404).json({ success: false, message: 'Schedule not found' });
         }
 
         const schedule = scheduleResult.rows[0];
         let price;
-        
+
         switch (ticketClass) {
             case 'normal':
                 price = schedule.price_normal;
@@ -1099,18 +1161,32 @@ app.post('/api/bookings', authenticateToken, async (req, res) => {
                 price = schedule.price_vip;
                 break;
             default:
+                await client.query('ROLLBACK');
                 return res.status(400).json({ success: false, message: 'Invalid ticket class' });
+        }
+
+        // Atomically claim a seat -- fails if the schedule is already full
+        const seatUpdate = await client.query(
+            'UPDATE schedules SET available_seats = available_seats - 1 WHERE id = $1 AND available_seats > 0 RETURNING available_seats',
+            [scheduleId]
+        );
+
+        if (seatUpdate.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ success: false, message: 'This schedule is fully booked' });
         }
 
         // Generate QR code data
         const qrData = `TICKET_${Date.now()}_${userId}_${scheduleId}`;
 
         // Insert booking
-        const bookingResult = await pool.query(`
+        const bookingResult = await client.query(`
             INSERT INTO bookings (user_id, schedule_id, ticket_class, price, payment_method, qr_code)
             VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING *
         `, [userId, scheduleId, ticketClass, price, paymentMethod, qrData]);
+
+        await client.query('COMMIT');
 
         res.json({
             success: true,
@@ -1119,8 +1195,11 @@ app.post('/api/bookings', authenticateToken, async (req, res) => {
             schedule: schedule
         });
     } catch (error) {
+        await client.query('ROLLBACK');
         console.error('Booking creation error:', error);
         res.status(500).json({ success: false, message: 'Failed to create booking' });
+    } finally {
+        client.release();
     }
 });
 
@@ -1153,6 +1232,69 @@ app.get('/api/bookings', authenticateToken, async (req, res) => {
     } catch (error) {
         console.error('Bookings fetch error:', error);
         res.status(500).json({ success: false, message: 'Failed to fetch bookings' });
+    }
+});
+
+// Cancel a booking (owner only, upcoming bookings only)
+app.put('/api/bookings/:id/cancel', authenticateToken, async (req, res) => {
+    const client = await pool.connect();
+    try {
+        const { id } = req.params;
+
+        await client.query('BEGIN');
+
+        const bookingResult = await client.query(`
+            SELECT b.*, s.departure_date, s.departure_time
+            FROM bookings b
+            JOIN schedules s ON b.schedule_id = s.id
+            WHERE b.id = $1
+        `, [id]);
+
+        if (bookingResult.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ success: false, message: 'Booking not found' });
+        }
+
+        const booking = bookingResult.rows[0];
+
+        if (booking.user_id !== req.user.id) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ success: false, message: 'You can only cancel your own bookings' });
+        }
+
+        if (booking.booking_status !== 'booked') {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ success: false, message: `Cannot cancel a ${booking.booking_status} booking` });
+        }
+
+        // booking.departure_date is a DATE column returned as a Date at local midnight;
+        // read it back through local-timezone getters rather than the UTC ISO string,
+        // or the calendar day comes out off by one.
+        const [depHours, depMinutes] = booking.departure_time.split(':').map(Number);
+        const departure = new Date(
+            booking.departure_date.getFullYear(),
+            booking.departure_date.getMonth(),
+            booking.departure_date.getDate(),
+            depHours,
+            depMinutes
+        );
+        if (departure <= new Date()) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ success: false, message: 'Cannot cancel a booking that has already departed' });
+        }
+
+        await client.query('UPDATE bookings SET booking_status = $1 WHERE id = $2', ['cancelled', id]);
+        await client.query('UPDATE schedules SET available_seats = available_seats + 1 WHERE id = $1', [booking.schedule_id]);
+
+        await client.query('COMMIT');
+
+        res.json({ success: true, message: 'Booking cancelled successfully' });
+    } catch (error) {
+        await client.query('ROLLBACK');
+        console.error('Booking cancellation error:', error);
+        res.status(500).json({ success: false, message: 'Failed to cancel booking' });
+    } finally {
+        client.release();
     }
 });
 
@@ -1267,12 +1409,18 @@ app.post('/api/admin/schedules', authenticateToken, async (req, res) => {
         }
 
         const { shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip } = req.body;
-        
+
+        const shipResult = await pool.query('SELECT capacity FROM ships WHERE id = $1', [shipId]);
+        if (shipResult.rows.length === 0) {
+            return res.status(400).json({ success: false, message: 'Ship not found' });
+        }
+        const availableSeats = shipResult.rows[0].capacity;
+
         const result = await pool.query(`
-            INSERT INTO schedules (ship_id, route_id, departure_time, departure_date, arrival_time, price_normal, price_middle, price_vip)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            INSERT INTO schedules (ship_id, route_id, departure_time, departure_date, arrival_time, price_normal, price_middle, price_vip, available_seats)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING *
-        `, [shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip]);
+        `, [shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip, availableSeats]);
 
         res.json({ success: true, schedule: result.rows[0], message: 'Schedule created successfully' });
     } catch (error) {
@@ -1347,12 +1495,18 @@ app.post('/api/super-admin/schedules', authenticateToken, async (req, res) => {
         }
 
         const { shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip } = req.body;
-        
+
+        const shipResult = await pool.query('SELECT capacity FROM ships WHERE id = $1', [shipId]);
+        if (shipResult.rows.length === 0) {
+            return res.status(400).json({ success: false, message: 'Ship not found' });
+        }
+        const availableSeats = shipResult.rows[0].capacity;
+
         const result = await pool.query(`
-            INSERT INTO schedules (ship_id, route_id, departure_time, departure_date, arrival_time, price_normal, price_middle, price_vip)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            INSERT INTO schedules (ship_id, route_id, departure_time, departure_date, arrival_time, price_normal, price_middle, price_vip, available_seats)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING *
-        `, [shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip]);
+        `, [shipId, routeId, departureTime, departureDate, arrivalTime, priceNormal, priceMiddle, priceVip, availableSeats]);
 
         res.json({ success: true, schedule: result.rows[0] });
     } catch (error) {

@@ -6,7 +6,7 @@
  * @param {string} props.language - The current language of the application.
  * @returns {JSX.Element} The rendered Login component.
  */
-const Login = ({ onLogin, onSwitchToRegister, onSwitchToForgotPassword, language }) => {
+const Login = ({ onLogin, onSwitchToRegister, onSwitchToForgotPassword, oauthMessage, language }) => {
     const [formData, setFormData] = React.useState({
         phone: '',
         password: ''
@@ -17,6 +17,12 @@ const Login = ({ onLogin, onSwitchToRegister, onSwitchToForgotPassword, language
     const [unverifiedEmail, setUnverifiedEmail] = React.useState('');
 
     const t = translations[language];
+
+    React.useEffect(() => {
+        if (oauthMessage) {
+            setError(oauthMessage);
+        }
+    }, [oauthMessage]);
 
     /**
      * Handles the form submission for user login.
@@ -182,6 +188,20 @@ const Login = ({ onLogin, onSwitchToRegister, onSwitchToForgotPassword, language
                                         )}
                                     </button>
                                 </form>
+
+                                {/* Google OAuth */}
+                                <div className="d-flex align-items-center my-3">
+                                    <hr className="flex-grow-1" />
+                                    <span className="px-2 text-muted small">{t.orContinueWith || 'or'}</span>
+                                    <hr className="flex-grow-1" />
+                                </div>
+                                <a
+                                    href="/api/auth/google"
+                                    className="btn btn-outline-secondary w-100 mb-3"
+                                >
+                                    <i className="fab fa-google me-2"></i>
+                                    {t.signInWithGoogle || 'Sign in with Google'}
+                                </a>
 
                                 {/* Email Verification Section */}
                                 {showResendVerification && (

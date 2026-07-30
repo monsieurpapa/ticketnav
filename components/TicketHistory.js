@@ -13,6 +13,7 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
     const [error, setError] = React.useState('');
     const [activeFilter, setActiveFilter] = React.useState('all');
     const [searchTerm, setSearchTerm] = React.useState('');
+    const [cancellingId, setCancellingId] = React.useState(null);
 
     const t = translations[language];
 
@@ -145,15 +146,44 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
     };
 
     /**
+     * Cancels a booking after user confirmation, then refreshes the ticket list.
+     * @param {object} ticket - The ticket to cancel.
+     */
+    const handleCancelBooking = async (ticket) => {
+        if (!window.confirm(t.confirmCancelBooking || 'Cancel this booking? This cannot be undone.')) {
+            return;
+        }
+
+        setCancellingId(ticket.id);
+        try {
+            const response = await api.put(`/bookings/${ticket.id}/cancel`);
+            if (response.data.success) {
+                await fetchTickets();
+            } else {
+                setError(response.data.message || 'Failed to cancel booking');
+            }
+        } catch (error) {
+            console.error('Cancel booking error:', error);
+            setError(error.response?.data?.message || 'Failed to cancel booking');
+        } finally {
+            setCancellingId(null);
+        }
+    };
+
+    /**
      * Checks if a ticket's departure time is in the future.
      * @param {string} departureDate - The departure date of the ticket.
      * @param {string} departureTime - The departure time of the ticket.
      * @returns {boolean} True if the ticket is for an upcoming trip, false otherwise.
      */
     const isUpcoming = (departureDate, departureTime) => {
-        const now = new Date();
-        const departure = new Date(`${departureDate}T${departureTime}`);
-        return departure > now;
+        // departureDate arrives as a full ISO timestamp (the DATE column serialized at
+        // local midnight); read it back through local-timezone getters rather than
+        // slicing the UTC string, or the calendar day comes out off by one.
+        const datePart = new Date(departureDate);
+        const [hours, minutes] = departureTime.split(':').map(Number);
+        const departure = new Date(datePart.getFullYear(), datePart.getMonth(), datePart.getDate(), hours, minutes);
+        return departure > new Date();
     };
 
     const filters = [
@@ -352,7 +382,7 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
                                                 <i className="fas fa-qrcode me-1"></i>
                                                 {t.downloadQR}
                                             </button>
-                                            <button 
+                                            <button
                                                 className="btn btn-outline-secondary btn-sm"
                                                 onClick={(e) => {
                                                     e.stopPropagation();
@@ -362,6 +392,19 @@ const TicketHistory = ({ onNavigate, onBack, language }) => {
                                                 <i className="fas fa-eye me-1"></i>
                                                 {t.viewDetails}
                                             </button>
+                                            {ticket.booking_status === 'booked' && upcoming && (
+                                                <button
+                                                    className="btn btn-outline-danger btn-sm"
+                                                    disabled={cancellingId === ticket.id}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleCancelBooking(ticket);
+                                                    }}
+                                                >
+                                                    <i className="fas fa-times me-1"></i>
+                                                    {cancellingId === ticket.id ? '...' : t.cancel}
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
