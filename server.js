@@ -760,7 +760,7 @@ app.get('/api/auth/verify-email', async (req, res) => {
 
         // Find user with this verification token
         const result = await pool.query(`
-            SELECT id, email, full_name, verification_token_expires, email_verified 
+            SELECT id, email, phone, full_name, verification_token_expires, email_verified
             FROM users 
             WHERE verification_token = $1
         `, [token]);
@@ -781,12 +781,15 @@ app.get('/api/auth/verify-email', async (req, res) => {
             return res.status(400).json({ success: false, message: 'Verification token has expired' });
         }
 
-        // Update user to verified and approved
+        // Mark the email verified. Approval is a separate, manual admin action --
+        // verifying an email proves the address is real, it isn't permission to use the platform.
         await pool.query(`
-            UPDATE users 
-            SET email_verified = true, status = 'approved', verification_token = NULL, verification_token_expires = NULL 
+            UPDATE users
+            SET email_verified = true, verification_token = NULL, verification_token_expires = NULL
             WHERE id = $1
         `, [user.id]);
+
+        await notifyAdminsOfRegistration(user, 'Email');
 
         // Return success page
         res.send(`
@@ -810,7 +813,7 @@ app.get('/api/auth/verify-email', async (req, res) => {
                     <div class="success">✓</div>
                     <h1>Email Verified Successfully!</h1>
                     <p>Welcome to Bateau Mobile, ${user.full_name}!</p>
-                    <p>Your email address has been verified. You can now log in to your account and start booking ferry tickets.</p>
+                    <p>Your email address has been verified. Your account is now pending admin approval -- you'll be able to log in once it's reviewed.</p>
                     <a href="/" class="btn">Go to Bateau Mobile</a>
                 </div>
             </body>
