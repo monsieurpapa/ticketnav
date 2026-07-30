@@ -11,9 +11,21 @@ const crypto = require('crypto');
 const passport = require('passport');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const session = require('express-session');
+const rateLimit = require('express-rate-limit');
+const axios = require('axios');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Refuse to boot in production with placeholder secrets -- these sign every JWT and
+// session cookie the app issues, so a fallback here would let anyone forge tokens.
+if (process.env.NODE_ENV === 'production') {
+    const missing = ['JWT_SECRET', 'SESSION_SECRET'].filter(key => !process.env[key]);
+    if (missing.length > 0) {
+        console.error(`FATAL: ${missing.join(', ')} must be set in production. Refusing to start.`);
+        process.exit(1);
+    }
+}
 
 // Database connection
 const pool = new Pool({
@@ -32,13 +44,38 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Serve other static files from the root directory
 app.use(express.static('.'));
 
+// Rate limiters for auth abuse surfaces
+const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    message: { success: false, message: 'Too many login attempts. Please try again in 15 minutes.' },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+const passwordResetLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 3,
+    message: { success: false, message: 'Too many requests. Please try again in an hour.' },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+const resendVerificationLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: 3,
+    message: { success: false, message: 'Too many requests. Please try again in an hour.' },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
 // Session configuration for Google OAuth
 app.use(session({
     secret: process.env.SESSION_SECRET || 'your-secret-key-change-in-production',
     resave: false,
     saveUninitialized: false,
     cookie: {
-        secure: false, // Set to true in production with HTTPS
+        secure: process.env.NODE_ENV === 'production',
         maxAge: 24 * 60 * 60 * 1000 // 24 hours
     }
 }));
@@ -174,6 +211,23 @@ const createEmailTransporter = async () => {
 // Generate verification token
 const generateVerificationToken = () => {
     return crypto.randomBytes(32).toString('hex');
+};
+
+// Reset tokens are stored as bcrypt hashes (a DB dump alone can't be used to reset
+// anyone's password), so a lookup means scanning the small set of currently-active
+// reset requests and comparing each -- there's no way to index a bcrypt hash by input.
+const findUserByResetToken = async (plaintextToken) => {
+    const candidates = await pool.query(
+        'SELECT id, reset_token FROM users WHERE reset_token IS NOT NULL AND reset_token_expires > NOW()'
+    );
+
+    for (const candidate of candidates.rows) {
+        if (await bcrypt.compare(plaintextToken, candidate.reset_token)) {
+            return candidate.id;
+        }
+    }
+
+    return null;
 };
 
 // Admin notification system
@@ -490,11 +544,15 @@ const initializeDatabase = async () => {
                 price DECIMAL(10,2) NOT NULL,
                 payment_method VARCHAR(50),
                 payment_status VARCHAR(20) DEFAULT 'pending',
+                payment_reference VARCHAR(255),
                 booking_status VARCHAR(20) DEFAULT 'booked',
                 qr_code VARCHAR(255),
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         `);
+
+        // Migrate existing installs that predate the payment_reference column
+        await pool.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(255)`);
 
         // Insert default companies
         const companiesCheck = await pool.query('SELECT COUNT(*) FROM companies');
@@ -650,7 +708,7 @@ app.post('/api/auth/register', upload.single('idPhoto'), async (req, res) => {
  * @param {object} req - The request object.
  * @param {object} res - The response object.
  */
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', loginLimiter, async (req, res) => {
     try {
         const { phone, password } = req.body;
 
@@ -827,7 +885,7 @@ app.get('/api/auth/verify-email', async (req, res) => {
 });
 
 // Resend verification email endpoint
-app.post('/api/auth/resend-verification', async (req, res) => {
+app.post('/api/auth/resend-verification', resendVerificationLimiter, async (req, res) => {
     try {
         const { email } = req.body;
 
@@ -876,7 +934,7 @@ app.post('/api/auth/resend-verification', async (req, res) => {
 });
 
 // Request a password reset link
-app.post('/api/auth/forgot-password', async (req, res) => {
+app.post('/api/auth/forgot-password', passwordResetLimiter, async (req, res) => {
     try {
         const { email } = req.body;
 
@@ -894,13 +952,15 @@ app.post('/api/auth/forgot-password', async (req, res) => {
 
         const user = result.rows[0];
         const resetToken = generateVerificationToken();
+        const hashedToken = await bcrypt.hash(resetToken, 10);
         const tokenExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
         await pool.query(
             'UPDATE users SET reset_token = $1, reset_token_expires = $2 WHERE id = $3',
-            [resetToken, tokenExpires, user.id]
+            [hashedToken, tokenExpires, user.id]
         );
 
+        // Send the plaintext token exactly once, in the email link -- it's never stored
         await sendPasswordResetEmail(user.email, resetToken, user.full_name);
 
         res.json({ success: true, message: genericMessage });
@@ -919,12 +979,8 @@ app.get('/api/auth/reset-password', async (req, res) => {
             return res.status(400).send(renderMessagePage('Invalid Link', 'This password reset link is invalid.'));
         }
 
-        const result = await pool.query(
-            'SELECT reset_token_expires FROM users WHERE reset_token = $1',
-            [token]
-        );
-
-        if (result.rows.length === 0 || new Date() > new Date(result.rows[0].reset_token_expires)) {
+        const userId = await findUserByResetToken(token);
+        if (!userId) {
             return res.status(400).send(renderMessagePage('Link Expired', 'This password reset link is invalid or has expired. Please request a new one.'));
         }
 
@@ -936,7 +992,7 @@ app.get('/api/auth/reset-password', async (req, res) => {
 });
 
 // Reset password - handles the form submission
-app.post('/api/auth/reset-password', async (req, res) => {
+app.post('/api/auth/reset-password', passwordResetLimiter, async (req, res) => {
     try {
         const { token, password, confirmPassword } = req.body;
 
@@ -952,19 +1008,15 @@ app.post('/api/auth/reset-password', async (req, res) => {
             return res.status(400).send(renderResetPasswordForm(token, 'Password must be at least 6 characters.'));
         }
 
-        const result = await pool.query(
-            'SELECT id, reset_token_expires FROM users WHERE reset_token = $1',
-            [token]
-        );
-
-        if (result.rows.length === 0 || new Date() > new Date(result.rows[0].reset_token_expires)) {
+        const userId = await findUserByResetToken(token);
+        if (!userId) {
             return res.status(400).send(renderMessagePage('Link Expired', 'This password reset link is invalid or has expired. Please request a new one.'));
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
         await pool.query(
             'UPDATE users SET password = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2',
-            [hashedPassword, result.rows[0].id]
+            [hashedPassword, userId]
         );
 
         res.send(renderMessagePage('Password Reset', 'Your password has been reset successfully. You can now log in with your new password.', true));
@@ -1121,6 +1173,137 @@ app.get('/api/schedules', authenticateToken, async (req, res) => {
     }
 });
 
+// --- Airtel Money Collections integration ---
+//
+// This is the only one of the three payment methods this app offers (Airtel, M-Pesa,
+// Orange Money) that has a real integration. Orange Money DRC and M-Pesa DRC both
+// require completing an in-country merchant/business onboarding process before any API
+// access exists at all -- there's no self-serve sandbox to build against, so those two
+// remain simulated (see the paymentMethod branch in POST /api/bookings below).
+//
+// Built against Airtel's documented Collections/Request-to-Pay contract (OAuth2
+// client-credentials, POST /merchant/v1/payments/, GET /standard/v1/payments/:id), but
+// never tested against a real Airtel sandbox -- that requires signing up at
+// https://developers.airtel.africa/ for a client_id/client_secret, which only whoever
+// runs this business can do. Two things specifically need verifying once real
+// credentials exist:
+//   1. AIRTEL_COUNTRY/AIRTEL_CURRENCY below default to DRC's ISO codes (CD/CDF), but
+//      the app's prices are all in raw USD-looking numbers ($25 etc.) -- confirm with
+//      Airtel's DRC merchant docs whether USD-denominated collection requests are
+//      supported, or whether amounts need converting to CDF first.
+//   2. The exact JSON shape of the status-check response varies between examples found
+//      for this API (some show a flat `transaction_status` field, others nest it under
+//      `data.transaction.status`) -- extractAirtelStatus() below checks both, but this
+//      needs a real sandbox call to confirm which one Airtel actually returns.
+const AIRTEL_CLIENT_ID = process.env.AIRTEL_CLIENT_ID;
+const AIRTEL_CLIENT_SECRET = process.env.AIRTEL_CLIENT_SECRET;
+const AIRTEL_COUNTRY = process.env.AIRTEL_COUNTRY || 'CD';
+const AIRTEL_CURRENCY = process.env.AIRTEL_CURRENCY || 'CDF';
+const AIRTEL_BASE_URL = process.env.AIRTEL_ENV === 'production'
+    ? 'https://openapi.airtel.africa'
+    : 'https://openapiuat.airtel.africa';
+
+const airtelConfigured = () => Boolean(AIRTEL_CLIENT_ID && AIRTEL_CLIENT_SECRET);
+
+let airtelTokenCache = { token: null, expiresAt: 0 };
+
+const getAirtelAccessToken = async () => {
+    if (airtelTokenCache.token && Date.now() < airtelTokenCache.expiresAt) {
+        return airtelTokenCache.token;
+    }
+
+    const response = await axios.post(`${AIRTEL_BASE_URL}/auth/oauth2/token`, {
+        client_id: AIRTEL_CLIENT_ID,
+        client_secret: AIRTEL_CLIENT_SECRET,
+        grant_type: 'client_credentials'
+    }, { headers: { 'Content-Type': 'application/json' } });
+
+    const { access_token, expires_in } = response.data;
+    airtelTokenCache = {
+        token: access_token,
+        expiresAt: Date.now() + (Math.max(expires_in - 60, 60)) * 1000
+    };
+
+    return access_token;
+};
+
+/**
+ * Sends a payment prompt to the customer's phone (they approve/enter their PIN
+ * on-device). Success here only means the prompt was sent -- it says nothing about
+ * whether the customer has approved it. Poll checkAirtelPaymentStatus for the outcome.
+ */
+const initiateAirtelPayment = async ({ phone, amount, reference }) => {
+    const token = await getAirtelAccessToken();
+
+    await axios.post(`${AIRTEL_BASE_URL}/merchant/v1/payments/`, {
+        reference,
+        subscriber: {
+            country: AIRTEL_COUNTRY,
+            currency: AIRTEL_CURRENCY,
+            msisdn: phone
+        },
+        transaction: {
+            amount,
+            country: AIRTEL_COUNTRY,
+            currency: AIRTEL_CURRENCY,
+            id: reference
+        }
+    }, {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            'X-Country': AIRTEL_COUNTRY,
+            'X-Currency': AIRTEL_CURRENCY,
+            'Content-Type': 'application/json'
+        }
+    });
+};
+
+// See the file-header comment above -- the response shape isn't confirmed against a
+// real account, so this checks the field paths seen in different examples of this API
+// and falls back to "processing" (never falls back to completed/failed) on anything
+// unrecognized, so an unexpected response shape can't accidentally complete or cancel
+// a real payment.
+const extractAirtelStatus = (data) => {
+    const code = data?.transaction_status || data?.data?.transaction?.status || data?.status?.code;
+    if (code === 'TS') return 'completed';
+    if (code === 'TF') return 'failed';
+    return 'processing';
+};
+
+const checkAirtelPaymentStatus = async (reference) => {
+    const token = await getAirtelAccessToken();
+
+    const response = await axios.get(`${AIRTEL_BASE_URL}/standard/v1/payments/${reference}`, {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            'X-Country': AIRTEL_COUNTRY,
+            'X-Currency': AIRTEL_CURRENCY
+        }
+    });
+
+    return extractAirtelStatus(response.data);
+};
+
+// Releases a booking's seat and marks it cancelled -- used when a payment never
+// completes (Airtel status resolves to failed, or initiation itself errors out).
+const releaseFailedBookingPayment = async (bookingId, scheduleId) => {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        await client.query(
+            "UPDATE bookings SET payment_status = 'failed', booking_status = 'cancelled' WHERE id = $1",
+            [bookingId]
+        );
+        await client.query('UPDATE schedules SET available_seats = available_seats + 1 WHERE id = $1', [scheduleId]);
+        await client.query('COMMIT');
+    } catch (error) {
+        await client.query('ROLLBACK');
+        console.error('Failed to release booking after payment failure:', error);
+    } finally {
+        client.release();
+    }
+};
+
 // Bookings routes
 /**
  * Route to create a new booking.
@@ -1179,22 +1362,41 @@ app.post('/api/bookings', authenticateToken, async (req, res) => {
             return res.status(400).json({ success: false, message: 'This schedule is fully booked' });
         }
 
-        // Generate QR code data
+        // Generate QR code data and a payment reference (also used as Airtel's transaction id)
         const qrData = `TICKET_${Date.now()}_${userId}_${scheduleId}`;
+        const paymentReference = `TXN${Date.now()}${userId}${scheduleId}`;
 
         // Insert booking
         const bookingResult = await client.query(`
-            INSERT INTO bookings (user_id, schedule_id, ticket_class, price, payment_method, qr_code)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO bookings (user_id, schedule_id, ticket_class, price, payment_method, payment_reference, qr_code)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             RETURNING *
-        `, [userId, scheduleId, ticketClass, price, paymentMethod, qrData]);
+        `, [userId, scheduleId, ticketClass, price, paymentMethod, paymentReference, qrData]);
 
         await client.query('COMMIT');
+
+        const booking = bookingResult.rows[0];
+
+        if (paymentMethod === 'airtel' && airtelConfigured()) {
+            try {
+                await initiateAirtelPayment({ phone: req.user.phone, amount: price, reference: paymentReference });
+                await pool.query("UPDATE bookings SET payment_status = 'processing' WHERE id = $1", [booking.id]);
+                booking.payment_status = 'processing';
+            } catch (paymentError) {
+                console.error('Airtel payment initiation error:', paymentError.response?.data || paymentError.message);
+                await releaseFailedBookingPayment(booking.id, scheduleId);
+                return res.status(502).json({ success: false, message: 'Failed to send the payment request to your phone. Please try again.' });
+            }
+        } else {
+            // M-Pesa, Orange Money, and Airtel-without-configured-credentials remain simulated
+            await pool.query("UPDATE bookings SET payment_status = 'completed' WHERE id = $1", [booking.id]);
+            booking.payment_status = 'completed';
+        }
 
         res.json({
             success: true,
             message: 'Booking created successfully',
-            booking: bookingResult.rows[0],
+            booking,
             schedule: schedule
         });
     } catch (error) {
@@ -1203,6 +1405,72 @@ app.post('/api/bookings', authenticateToken, async (req, res) => {
         res.status(500).json({ success: false, message: 'Failed to create booking' });
     } finally {
         client.release();
+    }
+});
+
+// Poll a booking's payment status. For Airtel bookings still "processing", this
+// actively re-checks with Airtel and updates the row before responding -- the frontend
+// polls this endpoint rather than trusting the (unverified) webhook shape alone.
+app.get('/api/bookings/:id/payment-status', authenticateToken, async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const result = await pool.query('SELECT * FROM bookings WHERE id = $1', [id]);
+        if (result.rows.length === 0) {
+            return res.status(404).json({ success: false, message: 'Booking not found' });
+        }
+
+        const booking = result.rows[0];
+        if (booking.user_id !== req.user.id) {
+            return res.status(403).json({ success: false, message: 'You can only check your own bookings' });
+        }
+
+        if (booking.payment_method === 'airtel' && booking.payment_status === 'processing' && airtelConfigured()) {
+            const status = await checkAirtelPaymentStatus(booking.payment_reference);
+
+            if (status === 'completed') {
+                await pool.query("UPDATE bookings SET payment_status = 'completed' WHERE id = $1", [id]);
+                booking.payment_status = 'completed';
+            } else if (status === 'failed') {
+                await releaseFailedBookingPayment(booking.id, booking.schedule_id);
+                booking.payment_status = 'failed';
+                booking.booking_status = 'cancelled';
+            }
+        }
+
+        res.json({ success: true, paymentStatus: booking.payment_status, bookingStatus: booking.booking_status });
+    } catch (error) {
+        console.error('Payment status check error:', error);
+        res.status(500).json({ success: false, message: 'Failed to check payment status' });
+    }
+});
+
+// Best-effort webhook receiver -- see the Airtel integration comment above re: the
+// unverified callback payload shape. Polling via payment-status above is authoritative;
+// this just lets Airtel push an update sooner when the shape happens to match.
+app.post('/api/payments/airtel/callback', async (req, res) => {
+    try {
+        console.log('Airtel webhook received:', JSON.stringify(req.body));
+
+        const reference = req.body?.transaction?.id || req.body?.data?.transaction?.id;
+        const status = extractAirtelStatus(req.body);
+
+        if (reference && status === 'completed') {
+            await pool.query(
+                "UPDATE bookings SET payment_status = 'completed' WHERE payment_reference = $1 AND payment_status = 'processing'",
+                [reference]
+            );
+        } else if (reference && status === 'failed') {
+            const booking = await pool.query('SELECT id, schedule_id FROM bookings WHERE payment_reference = $1 AND payment_status = $2', [reference, 'processing']);
+            if (booking.rows.length > 0) {
+                await releaseFailedBookingPayment(booking.rows[0].id, booking.rows[0].schedule_id);
+            }
+        }
+
+        res.status(200).json({ success: true });
+    } catch (error) {
+        console.error('Airtel webhook error:', error);
+        res.status(200).json({ success: true }); // ack anyway -- we don't want Airtel retry-storming us over our own bug
     }
 });
 
