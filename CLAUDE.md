@@ -101,6 +101,7 @@ Copy `.env.example` to `.env` and fill in real values.
 | `AIRTEL_CLIENT_ID/SECRET` | Airtel Money OpenAPI credentials (sandbox: sign up at developers.airtel.africa). Omit to keep payments simulated. |
 | `AIRTEL_ENV` | `production` to use Airtel's live API; anything else (or unset) uses the UAT sandbox |
 | `AIRTEL_COUNTRY` / `AIRTEL_CURRENCY` | ISO codes sent to Airtel; default to DRC's `CD`/`CDF` — unverified against a real account, confirm with Airtel's merchant docs |
+| `SUPER_ADMIN_PASSWORD` | Optional. Sets the initial super admin's password on first boot against an empty database. If unset, one is generated and printed to the server log once — there is no hardcoded default. |
 
 `JWT_SECRET`/`SESSION_SECRET` are required (the app refuses to boot without them) when `NODE_ENV=production`.
 

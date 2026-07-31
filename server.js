@@ -619,14 +619,27 @@ const initializeDatabase = async () => {
             }
         }
 
-        // Create default super admin
+        // Create default super admin. Never seed a hardcoded/known password -- use
+        // SUPER_ADMIN_PASSWORD if set, otherwise generate one and print it once (this
+        // is the only time it's ever shown; change it via Settings after logging in).
         const adminCheck = await pool.query("SELECT COUNT(*) FROM users WHERE role = 'super_admin'");
         if (parseInt(adminCheck.rows[0].count) === 0) {
-            const hashedPassword = await bcrypt.hash('admin123', 10);
+            const generatedPassword = crypto.randomBytes(9).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
+            const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD || generatedPassword;
+            const hashedPassword = await bcrypt.hash(superAdminPassword, 10);
+
             await pool.query(`
-                INSERT INTO users (phone, email, full_name, password, role, status, email_verified) 
+                INSERT INTO users (phone, email, full_name, password, role, status, email_verified)
                 VALUES ('0000000000', 'admin@bateaumobile.com', 'Super Admin', $1, 'super_admin', 'approved', true)
             `, [hashedPassword]);
+
+            if (!process.env.SUPER_ADMIN_PASSWORD) {
+                console.log('\n=== SUPER ADMIN CREATED ===');
+                console.log('Phone: 0000000000');
+                console.log(`Password: ${superAdminPassword}`);
+                console.log('This is shown only once -- save it now and change it via Settings after logging in.');
+                console.log('===========================\n');
+            }
         }
 
         console.log('Database initialized successfully');

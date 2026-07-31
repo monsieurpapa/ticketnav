@@ -261,11 +261,9 @@ const Login = ({ onLogin, onSwitchToRegister, onSwitchToForgotPassword, oauthMes
                                     </button>
                                 </div>
 
-                                {/* Demo Credentials */}
+                                {/* No account yet */}
                                 <div className="mt-4 p-3 bg-light rounded">
                                     <small className="text-muted">
-                                        <strong>{t.demoCredentials}:</strong><br />
-                                        Super Admin: 0000000000 / admin123<br />
                                         {t.orRegisterNewAccount}
                                     </small>
                                 </div>
