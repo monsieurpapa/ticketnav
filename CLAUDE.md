@@ -85,11 +85,11 @@ Each step passes its selection as props to the next. No client-side router libra
 
 ### Environment variables
 
-There is no `.env.example` — create `.env` manually in the project root:
+Copy `.env.example` to `.env` and fill in real values.
 
 | Variable | Purpose |
 |----------|---------|
-| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL` | PostgreSQL connection string. If the DB is hosted on Supabase, use the **connection pooler** string (Project Settings → Database → Connection string → Transaction/Session pooler), not the direct `db.<project>.supabase.co` one — the direct hostname is IPv6-only and unreachable from IPv4-only networks/Node setups. |
 | `DB_SSL_ENABLED` | Set `true` in production |
 | `JWT_SECRET` | Token signing secret |
 | `SESSION_SECRET` | express-session secret |
