@@ -6,6 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **TicketNavigator** is a full-stack web application for booking ferry boat tickets across Lake Kivu (DRC). It is a monolith — the Express server serves both the API and the React frontend directly, with no build step.
 
+## Growth / Customer Acquisition
+Getting customers/GTM/launch questions → see the workspace-local `growth-playbook` skill (`.claude/skills/growth-playbook/SKILL.md`, referenced from the root `CLAUDE.md`).
+
 ## Commands
 
 ```bash
